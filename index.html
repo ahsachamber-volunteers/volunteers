@@ -745,6 +745,14 @@ body:has(.wall.nb) #wall-fx .fb{fill:#d9b38c!important}
 .pray-t{font-size:1rem}.pray-t.late{color:#fecaca;font-weight:700}
 
 .pray-plan{display:grid;gap:4px;font-size:.95rem}.pray-plan b{font-weight:800}.pray-tbl summary{cursor:pointer;font-weight:700;opacity:.9}.pray-tbl>div{display:grid;gap:4px;margin-top:6px}
+.quiz-card{display:grid;gap:10px;padding:16px;border-radius:16px;background:linear-gradient(135deg,#4c1d95,#7c3aed);color:#fff;border:2px solid #a78bfa;animation:pingp 1.4s ease-in-out infinite}
+.quiz-card b{font-family:var(--font-display);font-size:1.1rem}.quiz-q{font-size:1.15rem;font-weight:800;line-height:1.5}
+.quiz-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.quiz-opts .btn{background:#fff;color:#3b0764;border-color:#c4b5fd;min-height:48px;font-weight:700;white-space:normal}
+.quiz-card.done{animation:none}.quiz-card.done.ok{background:linear-gradient(135deg,#065f46,#10b981);border-color:#6ee7b7}.quiz-card.done.no{background:linear-gradient(135deg,#7f1d1d,#b91c1c);border-color:#fca5a5}
+.nb-race{display:grid;gap:.5em;width:100%}.nb-rr{display:grid;grid-template-columns:1.4em 6em 1fr 3em;gap:.6em;align-items:center;font-size:1.1em}.nb-rr i{height:.7em;border-radius:1em;background:rgba(255,255,255,.12);overflow:hidden;display:block}.nb-rr em{display:block;height:100%;border-radius:1em}
+.race-row{display:grid;grid-template-columns:20px auto 1fr 40px;gap:8px;align-items:center;font-size:.9rem;padding:4px 6px;border-radius:8px}.race-row.me{background:var(--accent-soft);font-weight:800}
+.race-name{white-space:nowrap}.race-bar{height:10px;border-radius:6px;background:color-mix(in srgb,var(--line) 60%,transparent);overflow:hidden}.race-bar i{display:block;height:100%;border-radius:6px;transition:width .6s}
+.race-n{color:var(--muted);font-weight:800}.race-msg{padding:6px 8px;border-radius:8px;background:var(--surface-2,rgba(0,0,0,.04))}
 .ping-card{display:grid;gap:10px;padding:16px;border-radius:16px;background:#fde68a;color:#3a1018;border:2px solid #f59e0b;animation:pingp 1.2s ease-in-out infinite}
 .ping-card b{font-size:1.15rem;font-family:var(--font-display)}
 .ping-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -1434,6 +1442,8 @@ function nbSlides(){
   const longest=vols().map(v=>({v, w:workedSince(v.id, ds)})).filter(x=>x.w>0).sort((a,b)=>b.w-a.w)[0];
   const out=[];
   thx.slice(0,3).forEach(t=>{ const v=findByCode(t.code); if(v) out.push(`<div class="nb-k">💚 من قلب زائر</div><div class="nb-q">«${esc(t.msg||'شكراً لك من القلب')}»</div><div class="nb-who">${avatar(v.id,'av nb-av')}<span>إلى <b>${esc(v.name)}</b>${v.zone?` · ${esc(zName(v.zone))}`:''}</span>${t.stars?`<span class="nb-st">${'★'.repeat(t.stars)}</span>`:''}</div>`); });
+  { const R=raceData(); if(R.length>=2){ const mx=Math.max(1,...R.map(x=>x.p)); out.push(`<div class="nb-k">🏁 سباق الزونات اليوم</div><div class="nb-race">${R.map((x,k)=>`<div class="nb-rr"><b class="num">${k+1}</b><span>${esc(x.z.name)}</span><i><em style="width:${Math.max(6,Math.round(x.p/mx*100))}%;background:${esc(x.z.color)}"></em></i><b class="num">${x.p}</b></div>`).join('')}</div>`); } }
+  { const q=quizLast(); if(q && q.id && now()-q.at<30*60000){ const W=quizWinners(q); out.push(`<div class="nb-k">❓ سؤال الساعة</div><div class="nb-q">${esc(q.q)}</div><div class="nb-who"><span>${W.length?W.map((l,i)=>`${['🥇','🥈','🥉'][i]||'⭐'} <b>${esc(firstName(S.volunteers[l.v]?.name||''))}</b>`).join(' · '):quizNow()?'المتطوعين يجاوبون الحين… 🔥':'ما أحد جاوب صح 😅'}</span></div>`); } }
   if(lb.length) out.push(`<div class="nb-k">🏆 نجوم الفعالية</div><div class="nb-top">${lb.map((x,i)=>`<div class="nb-p ${i===0?'first':''}">${avatar(x.v.id,'av nb-pav')}<b>${esc(firstName(x.v.name))}</b><span class="num">${x.g.p}</span>${i<3?`<i>${['🥇','🥈','🥉'][i]}</i>`:''}</div>`).join('')}</div>`);
   if(longest) out.push(`<div class="nb-k">⏱️ الأطول عطاءً اليوم</div><div class="nb-q">${esc(longest.v.name)}</div><div class="nb-who">${avatar(longest.v.id,'av nb-av')}<span><b class="num">${fmtDur(longest.w)}</b> من العطاء${longest.v.zone?` في ${esc(zName(longest.v.zone))}`:''}</span></div>`);
   const present=allVols().filter(v=>(v.status==='active'||v.status==='break') && !zAttendOnly(v.zone));
@@ -1614,7 +1624,7 @@ function autoCloseOld(){
     try{ window.NOW_OV=T; setStatus(v.id,'out','auto'); n++; } finally { window.NOW_OV=0; }
   }
   if(n) toast(`🌙 سجّلت المنصة انصراف ${n} متطوع نسوا ينصرفون أمس`,'ok');
-    prayerBroadcast();
+    prayerBroadcast(); try{ quizAward(); raceSync(); }catch(e){ console.warn(e); }
   /* رجوع تلقائي: اللي خلص رصيد استراحته ونسى يضغط "رجعت" بعد 5 دقائق، ترجعه المنصة (بدون نقاط الالتزام) */
   for(const v of allVols()){ if(v.status!=='break' || !v.breakAt) continue; const left=breakLeft(v.id); if(left>-5*60000) continue;
     const T=Date.now()+left; try{ window.NOW_OV=Math.max(T, v.breakAt+60000); setStatus(v.id,'active','auto',{}); } finally { window.NOW_OV=0; }
@@ -1624,6 +1634,46 @@ function autoCloseOld(){
   for(const v of allVols()){ if(v.status!=='out') continue; const t=v.outAt||v.statusAt||0; if(t && dayStart(t)>=today) continue;
     const cur=S.volunteers[v.id]; if(!cur) continue; const {breakAt,checkInAt,outAt,activeSince,...rest}=cur; put('volunteers', v.id, {...rest, status:'idle', statusAt:now()}); r++; }
   if(r) toast(`☀️ يوم جديد: ${r} متطوع جاهزين لتسجيل الحضور`,'ok');
+}
+/* ---------- سؤال الساعة ---------- */
+const quizNow = () => { const q=cfg().quiz; return q && q.id && now()<q.until ? q : null; };
+const quizLast = () => cfg().quiz || null;
+function quizAnswers(qid){ return Object.values(S.logs).filter(l=>l.type==='quiz' && l.qid===qid).sort((a,b)=>a.at-b.at); }
+function myQuizAns(vid, qid){ return Object.values(S.logs).find(l=>l.type==='quiz' && l.qid===qid && l.v===vid); }
+function quizWinners(q){ const seen=new Set(); return quizAnswers(q.id).filter(l=>{ if(seen.has(l.v)) return false; seen.add(l.v); return true; }).filter(l=>l.a===q.ans).slice(0,(q.pts||[]).length); }
+function quizAward(){ const q=quizLast(); if(!q || !q.id) return; const done=new Set(q.awarded||[]); const W=quizWinners(q); const add=[];
+  W.forEach((l,i)=>{ if(done.has(l.v)) return; const pts=(q.pts||[30,20,10])[i]||0; if(!pts) return; const medal=['🥇','🥈','🥉'][i]||'⭐';
+    put('notes', uid('n'), {v:l.v, kind:'award', title:`سؤال الساعة ${medal}`, pts, text:`إجابة صحيحة سريعة على: ${q.q}`, at:now(), by:'auto', quiz:q.id}); add.push(l.v);
+    toast(`${medal} ${firstName(S.volunteers[l.v]?.name||'')} جاوب صح على سؤال الساعة (+${pts})`,'ok'); });
+  if(add.length){ const c=cfg(); put('config','main',{...c, quiz:{...c.quiz, awarded:[...(c.quiz.awarded||[]), ...add]}}); } }
+function quizBanner(vid){
+  const q=quizNow(); const v=S.volunteers[vid]; if(!q || !v) return ''; const a=myQuizAns(vid, q.id);
+  if(!a){ if(FX.quiz!==q.id){ FX.quiz=q.id; setTimeout(()=>{ try{ navigator.vibrate&&navigator.vibrate([200,100,200,100,400]); }catch{} try{ say('سؤال جديد! جاوب بسرعة'); }catch{} },200); }
+    return `<section class="quiz-card" role="alertdialog"><div class="row" style="justify-content:space-between"><b>❓ سؤال الساعة</b><span class="tiny">باقي <b class="num" data-countdown="${q.until}">${fmtClock(q.until-now())}</b></span></div><div class="quiz-q">${esc(q.q)}</div><div class="quiz-opts">${q.opts.map((o,i)=>`<button class="btn" data-act="quiz-ans" data-i="${i}">${esc(o)}</button>`).join('')}</div><span class="tiny" style="opacity:.85">أول ${(q.pts||[]).length} إجابات صح يكسبون ${(q.pts||[]).join(' و ')} نقطة 🏆</span></section>`; }
+  const ok=a.a===q.ans; return `<section class="quiz-card done ${ok?'ok':'no'}"><b>${ok?'✅ إجابتك صح!':'❌ للأسف إجابتك غلط'}</b><span class="small">${ok?'لو كنت من الأوائل بتوصلك النقاط خلال دقيقة 🏆':`الإجابة الصحيحة: <b>${esc(q.opts[q.ans])}</b>. السؤال الجاي لك 💪`}</span></section>`;
+}
+function quizAdminCard(){
+  if(!isFull()) return ''; const q=quizLast(); const live=quizNow();
+  let body='<div class="small muted">اسألي المتطوعين سؤال يجاوبونه من جوالاتهم، وأول الإجابات الصحيحة تاخذ نقاط تلقائياً.</div>';
+  if(q && q.id){ const A=quizAnswers(q.id); const uniq=[...new Map(A.map(l=>[l.v,l])).values()]; const right=uniq.filter(l=>l.a===q.ans).length; const W=quizWinners(q);
+    body=`<div class="small"><b>${esc(q.q)}</b> <span class="muted">(${live?'شغّال':'انتهى'})</span></div><div class="row small"><span class="pill nodot num">جاوبوا ${uniq.length}</span><span class="pill ok nodot num">صح ${right}</span></div>${W.length?`<div class="small">🏆 ${W.map((l,i)=>`${['🥇','🥈','🥉'][i]||'⭐'} ${esc(firstName(S.volunteers[l.v]?.name||''))}`).join(' · ')}</div>`:''}`; }
+  return `<section class="card"><div class="card-h"><h2>❓ سؤال الساعة</h2><div class="row">${live?`<button class="btn sm ghost" data-act="quiz-stop">إنهاء</button>`:''}<button class="btn sm primary" data-act="quiz-new">${ic('plus')} سؤال جديد</button></div></div><div class="card-b stack" style="gap:8px">${body}</div></section>`;
+}
+/* ---------- سباق الزونات ---------- */
+function dayPts(vid){ const ds=dayStart(); const L=(idx().byV[vid]||[]).filter(l=>l.at>=ds); if(!L.some(l=>l.type==='in')) return null;
+  let p=PTS.checkin + Math.floor(workedSince(vid, ds)/360000)*PTS.hour/10;
+  p += L.filter(l=>l.type==='prayer_in' && !l.late).length*PTS.ontime + L.filter(l=>l.type==='move' && (l.crowd??0)>=2).length*PTS.crowd;
+  p += (idx().notesByV[vid]||[]).filter(n=>n.at>=ds).reduce((t,n)=>t+(n.kind==='praise'?PTS.praise:n.kind==='award'?(n.pts||0):0)+((n.stars&&n.kind!=='warn')?n.stars*PTS.star:0),0);
+  p += Object.values(S.missions).filter(m=>m.status==='done' && m.doneAt>=ds && (m.takers||[]).includes(vid)).reduce((t,m)=>t+(m.pts||0),0);
+  return p; }
+function raceCompute(){ const out={}; for(const z of allZones()){ if(attendOnly(z)) continue; const ps=allVols().filter(v=>v.zone===z.id).map(v=>dayPts(v.id)).filter(x=>x!=null); if(!ps.length) continue; out[z.id]=Math.round(ps.reduce((a,b)=>a+b,0)/ps.length); } return out; }
+let RACE_AT=0;
+function raceSync(){ if(!isFull() || now()-RACE_AT<180000) return; RACE_AT=now(); const r=raceCompute(); const c=cfg(); const old=(c.race&&c.race.day===dayKey())?c.race.z:{}; if(JSON.stringify(old)===JSON.stringify(r)) return; put('config','main',{...c, race:{day:dayKey(), at:now(), z:r}}); }
+function raceData(){ const c=cfg(); const z=(isFull()||ROLE())?raceCompute():((c.race&&c.race.day===dayKey())?c.race.z:{}); return Object.entries(z).map(([id,p])=>({z:zoneById(id), p})).filter(x=>x.z).sort((a,b)=>b.p-a.p); }
+function raceCard(myZone){
+  const R=raceData(); if(R.length<2) return ''; const mx=Math.max(1,...R.map(x=>x.p)); const i=R.findIndex(x=>x.z.id===myZone);
+  const msg = i<0 ? '' : i===0 ? '🥇 زونك في الصدارة! حافظوا عليها 🔥' : `زونك ${['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع'][i]||('رقم '+(i+1))}، باقي <b class="num">${R[i-1].p-R[i].p+1}</b> نقطة وتتجاوزون ${esc(R[i-1].z.name)} 💪`;
+  return `<section class="card race"><div class="card-h"><h3>🏁 سباق الزونات اليوم</h3><span class="tiny muted">معدل نقاط الفريق</span></div><div class="card-b stack" style="gap:8px">${R.map((x,k)=>`<div class="race-row ${x.z.id===myZone?'me':''}"><span class="race-n num">${k+1}</span><span class="race-name">${esc(x.z.name)}</span><span class="race-bar"><i style="width:${Math.max(6,Math.round(x.p/mx*100))}%;background:${esc(x.z.color)}"></i></span><b class="num">${x.p}</b></div>`).join('')}${msg?`<div class="small race-msg">${msg}</div>`:''}</div></section>`;
 }
 /* قبل الصلاة بنص ساعة: تعميم لكل زون بجدول التناوب */
 function prayerBroadcast(){
@@ -1884,10 +1934,12 @@ function violations(vid){
 }
 const violAt = () => cfg().violAt||3;
 function violCard(){
-  const list=vols().filter(v=>!zAttendOnly(v.zone)).map(v=>({v, x:violations(v.id)})).filter(r=>r.x.total>=2).sort((a,b)=>b.x.total-a.x.total);
-  if(!list.length) return '';
-  return `<section class="card" style="border-color:var(--crit)"><div class="card-h"><h2>⚠️ تكررت مخالفاتهم</h2><span class="tiny muted">التنبيه من ${violAt()} مخالفات</span></div><div class="list">${list.slice(0,15).map(({v,x})=>`<div class="li click" data-act="open-vol" data-id="${v.id}">${avatar(v.id)}<div class="grow"><div class="t">${esc(v.name)} <span class="pill ${x.total>=violAt()?'crit':'warn'} nodot num">${x.total}</span></div><div class="s">${Object.entries(x.c).filter(([,n])=>n).map(([k,n])=>`${VIOL_T[k]} ×${n}`).join(' · ')}</div></div>${x.total>=violAt()&&v.phone?`<a class="btn sm" href="${esc(waSmart(v.phone, `أهلاً ${v.name}، نلاحظ تكرار بعض المخالفات (${Object.entries(x.c).filter(([,n])=>n).map(([k,n])=>VIOL_T[k]+' ×'+n).join('، ')}). نرجو الالتزام، ونعتمد عليك 🤍\n${cfg().eventName||''}`))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">تنبيه واتساب</a>`:''}</div>`).join('')}</div></section>`;
+  const all=vols().filter(v=>!zAttendOnly(v.zone)).map(v=>({v, x:violations(v.id)})).filter(r=>r.x.total>=2).sort((a,b)=>b.x.total-a.x.total);
+  const seen=cfg().violSeen||{}; const done=all.filter(r=>(seen[r.v.id]||0)>=r.x.total); const list=UI.violAll?all:all.filter(r=>(seen[r.v.id]||0)<r.x.total);
+  if(!all.length) return '';
+  return `<section class="card" style="border-color:var(--crit)"><div class="card-h"><h2>⚠️ تكررت مخالفاتهم</h2><span class="tiny muted">التنبيه من ${violAt()} مخالفات</span></div><div class="list">${list.slice(0,15).map(({v,x})=>`<div class="li click" data-act="open-vol" data-id="${v.id}">${avatar(v.id)}<div class="grow"><div class="t">${esc(v.name)} <span class="pill ${x.total>=violAt()?'crit':'warn'} nodot num">${x.total}</span></div><div class="s">${Object.entries(x.c).filter(([,n])=>n).map(([k,n])=>`${VIOL_T[k]} ×${n}`).join(' · ')}</div></div>${x.total>=violAt()&&v.phone?`<a class="btn sm" href="${esc(waSmart(v.phone, `أهلاً ${v.name}، نلاحظ تكرار بعض المخالفات (${Object.entries(x.c).filter(([,n])=>n).map(([k,n])=>VIOL_T[k]+' ×'+n).join('، ')}). نرجو الالتزام، ونعتمد عليك 🤍\n${cfg().eventName||''}`))}" target="_blank" rel="noopener" onclick="event.stopPropagation(); violDone('${v.id}',${x.total})">تنبيه واتساب</a>`:''}${(seen[v.id]||0)>=x.total?'<span class="pill ok nodot tiny">✓ تم التواصل</span>':`<button class="btn sm ghost" onclick="event.stopPropagation(); violDone('${v.id}',${x.total})" title="تواصلت معه">✓ تم</button>`}</div>`).join('')||'<div class="empty small">تواصلتي مع الكل 👌</div>'}</div>${done.length?`<div class="card-b"><button class="btn sm ghost" data-act="viol-all">${UI.violAll?'إخفاء اللي تواصلتي معهم':`عرض اللي تواصلتي معهم (${done.length})`}</button></div>`:''}</section>`;
 }
+function violDone(vid, n){ const c=cfg(); put('config','main',{...c, violSeen:{...(c.violSeen||{}), [vid]:n}}); toast('انشال من القائمة ✅ (يرجع لو زادت مخالفاته)','ok'); }
 function violBlock(vid){ const x=violations(vid); if(!x.total) return ''; return `<div class="viol ${x.total>=violAt()?'hi':''}"><b>⚠️ المخالفات: ${x.total}</b><div class="small">${Object.entries(x.c).filter(([,n])=>n).map(([k,n])=>`${VIOL_T[k]} ×${n}`).join(' · ')}</div></div>`; }
 /* ---------- لوحة البلاغات ---------- */
 function alertsBoard(){
@@ -2685,6 +2737,8 @@ function dashView(){
   </div></section>`:''}
   ${isFull()&&all.some(v=>v.status==='active'||v.status==='break')?`<section class="card"><div class="card-h"><h2>🌙 نهاية اليوم</h2><button class="btn sm primary" data-act="all-out">انصراف الكل (${all.filter(v=>v.status==='active'||v.status==='break').length})</button></div></section>`:''}
   ${(setTimeout(autoCloseOld,0),'')}${lateOutCard()}
+  ${quizAdminCard()}
+  ${raceCard('')}
   ${tickerHtml()}
   ${lostCard()}
   ${dalalCard()}
@@ -3169,8 +3223,10 @@ function portalView(vid){
     ${pingBanner(v)}
     ${miniBanner(v)}
     ${breakEndAlert(v)}
+    ${quizBanner(vid)}
     ${prayerPortal(vid)}
     ${rollPortal(vid)}
+    ${raceCard(v.zone)}
     ${tickerHtml()}
     ${openLost().map(x=>`<div class="lost-banner"><b>${ic('eye')} ${LOST_T[x.kind]}</b><div>${esc(x.desc)}</div><div class="small" style="opacity:.85">آخر مشاهدة: ${esc(zName(x.zone))} · ${ago(x.at)}</div><button class="btn" data-act="lost-found" data-id="${x.id}">${ic('check')} لقيته</button></div>`).join('')}
     ${needsEnergy(v)?`<section class="card card-b stack" style="gap:10px"><h3>كيف طاقتك الآن؟</h3><div class="epick">${[3,2,1].map(l=>`<button class="btn" data-act="v-energy" data-l="${l}">${energyBar(l)}<span>${ENERGY[l].t}</span></button>`).join('')}</div></section>`:''}
@@ -3831,6 +3887,16 @@ const ACT = {
     if(g.f.includes(id)){ g.f=g.f.filter(x=>x!==id); g.s.push(id); delete g.m[id]; } else { g.s=g.s.filter(x=>x!==id); g.f.push(id); for(const k of Object.keys(g.m)) if(g.m[k]===id) delete g.m[k]; }
     praySave(key,fz); toast('تم التعديل ✅','ok'); },
   'pray-back-admin': el=>{ const id=el.dataset.id; const v=S.volunteers[id]; if(!v?.prayer || v.prayer.back) return; const dur=(prayCfg().dur||20)*60000; const t=Math.min(now(), v.prayer.out+dur); put('volunteers', id, {...v, prayer:{...v.prayer, back:t}}); addLog(id,'prayer_in',{by:'admin', late:false, p:v.prayer.p}); toast(`تم: ${firstName(v.name)} رجع من الصلاة ✅`,'ok'); },
+  'quiz-new': ()=>openModal(`<div class="modal-h"><h2>❓ سؤال الساعة</h2><button class="btn ghost sm" data-act="close-modal" aria-label="إغلاق">${ic('x')}</button></div><form data-form="quiz"><div class="modal-b stack">
+    <div class="field"><label for="qz-q">السؤال</label><input class="input" id="qz-q" name="q" required maxlength="140" placeholder="مثال: وش أشهر نوع تمر في الأحساء؟"></div>
+    ${[0,1,2,3].map(i=>`<div class="row" style="gap:8px;flex-wrap:nowrap"><input type="radio" name="ans" value="${i}" ${i===0?'checked':''} aria-label="الإجابة الصحيحة"><input class="input" name="o${i}" ${i<2?'required':''} maxlength="60" placeholder="الخيار ${i+1}${i<2?'':' (اختياري)'}"></div>`).join('')}
+    <div class="tiny muted">علّمي الدائرة جنب الإجابة الصحيحة</div>
+    <div class="grid2"><div class="field"><label for="qz-m">المدة</label><select class="input" id="qz-m" name="min"><option value="3">3 دقائق</option><option value="5" selected>5 دقائق</option><option value="10">10 دقائق</option></select></div>
+    <div class="field"><label for="qz-p">النقاط (الأول، الثاني، الثالث)</label><input class="input num" id="qz-p" name="pts" value="30,20,10"></div></div>
+  </div><div class="modal-f"><button class="btn primary">إرسال السؤال 🚀</button></div></form>`),
+  'quiz-stop': ()=>{ const c=cfg(); if(c.quiz) put('config','main',{...c, quiz:{...c.quiz, until:now()}}); },
+  'quiz-ans': el=>{ const vid=getSes()?.id; const q=quizNow(); if(!vid||!q) return; if(myQuizAns(vid,q.id)) return; const a=+el.dataset.i; addLog(vid,'quiz',{qid:q.id, a}); toast(a===q.ans?'✅ صح!':'❌ غلط','ok'); },
+  'viol-all': ()=>{ UI.violAll=!UI.violAll; scheduleRender(); },
   'roll-ignore': el=>{ const l=S.logs[el.dataset.id]; if(l) put('logs', el.dataset.id, {...l, ignored:true}); toast('تم التجاهل، ما تنحسب غياب ✅','ok'); },
   'pay-approve': el=>{ const c=cfg(); put('config','main',{...c, payOk:{...(c.payOk||{}), [el.dataset.id+'_'+el.dataset.k]:now()}}); toast('تم اعتماد اليوم ✅','ok'); },
   'pay-unapprove': el=>{ const c=cfg(); const o={...(c.payOk||{})}; delete o[el.dataset.id+'_'+el.dataset.k]; put('config','main',{...c, payOk:o}); toast('انلغى الاعتماد','ok'); },
@@ -3946,6 +4012,10 @@ const FORMS = {
     const list=allVols().filter(v=>v.status==='active'||v.status==='break'); let n=0;
     try{ window.NOW_OV=T; for(const v of list){ const cur=S.volunteers[v.id]; const t0=v.status==='break'?(cur.breakAt||0):(cur.checkInAt||cur.activeSince||0); if(t0 && T<t0){ window.NOW_OV=Date.now(); } setStatus(v.id,'out','admin'); window.NOW_OV=T; n++; } } finally { window.NOW_OV=0; }
     closeModal(); toast(`تم تسجيل انصراف ${n} متطوع الساعة ${hm}`,'ok'); },
+  quiz: f=>{ const fd=new FormData(f); const opts=[0,1,2,3].map(i=>String(fd.get('o'+i)||'').trim()); const keep=opts.map((o,i)=>({o,i})).filter(x=>x.o); let ans=+fd.get('ans'); const ai=keep.findIndex(x=>x.i===ans); if(ai<0) return toast('علّمي الإجابة الصحيحة على خيار مكتوب','warn');
+    const pts=String(fd.get('pts')||'30,20,10').split(/[,،\s]+/).map(Number).filter(n=>n>0).slice(0,5); const min=+fd.get('min')||5; const c=cfg();
+    put('config','main',{...c, quiz:{id:uid('q'), q:String(fd.get('q')).trim(), opts:keep.map(x=>x.o), ans:ai, at:now(), until:now()+min*60000, pts:pts.length?pts:[30,20,10], awarded:[]}});
+    put('msgs', uid('m'), {text:'❓ سؤال الساعة نزل! افتح المنصة وجاوب بسرعة، أول الإجابات الصح تكسب نقاط 🏆', at:now()}); closeModal(); toast('انرسل السؤال 🚀','ok'); },
   ftask: f=>{ const t=String(new FormData(f).get('text')||'').trim(); if(!t) return; put('alerts', uid('a'), {type:'ftask', text:t, zone:'', by:'', byName:myStaff()?.name||(String(AUTH.user?.email||'').toLowerCase()===DALAL.email?'دلال':'المشرفة'), at:now(), resolved:false}); closeModal(); toast('وصلت المهمة لفاطمة 📋','ok'); },
   sup: f=>{ const t=String(new FormData(f).get('text')||'').trim(); if(!t) return; put('alerts', uid('a'), {type:'supply', text:t, zone:'', by:'', byName:myStaff()?.name||'الضيافة', at:now(), resolved:false}); closeModal(); toast('انضاف للنواقص','ok'); },
   dalal: f=>{ const t=String(new FormData(f).get('text')||'').trim(); if(!t) return; put('alerts', uid('a'), {type:'dalal', text:t, zone:'', by:'', byName:myStaff()?.name||'الضيافة', at:now(), resolved:false});
