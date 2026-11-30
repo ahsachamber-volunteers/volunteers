@@ -2884,6 +2884,7 @@ function renderDrawer(full){
     </div>
     ${(()=>{ const sf=S.selfies?.[vid+'_'+dayKey()]; return sf?`<div class="sf-drawer"><span class="tiny muted">سيلفي حضور اليوم ${fmtTime(sf.at)}</span>${sf.img?`<img src="${esc(sf.img)}" alt="سيلفي الحضور">`:'<b style="color:var(--warn)">⚠️ سجّل بدون سيلفي</b>'}</div>`:''; })()}
     ${violBlock(vid)}
+    ${(()=>{ const g=gami(vid); return g.br.length?`<section class="card"><details><summary class="card-h" style="cursor:pointer"><h3>⭐ تفاصيل النقاط</h3><span class="num"><b>${g.p}</b> نقطة · ${esc(g.level?.t||'')}</span></summary><div class="card-b small" style="display:grid;gap:4px">${g.br.slice().sort((a,b)=>b.n-a.n).map(b=>`<div class="row" style="justify-content:space-between"><span>${esc(b.t)}</span><b class="num">+${Math.round(b.n)}</b></div>`).join('')}</div></details></section>`:''; })()}
     ${ROLE()==='full'?payAdminBlock(vid):''}
     ${ROLE()==='full'||ROLE()==='zones'?healthBlock(vid):''}
     ${(()=>{ const g=gami(vid); return `<div class="card card-b stack" style="gap:10px">
