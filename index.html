@@ -1065,7 +1065,8 @@ function gamiCalc(vid){
   const acts=[]; const seenDay=new Set();
   for(const l of ins){ const d=dayStart(l.at); if(seenDay.has(d)) continue; seenDay.add(d); let good=true; if(v.shiftStart){ const [h,m]=String(v.shiftStart).split(':').map(Number); const t=new Date(d); t.setHours(h||0,m||0,0,0); good = l.at <= t.getTime()+5*60000; } acts.push({at:l.at, good}); }
   let ontime=0, late=0, cum={}, st=null; const ontimeAts=[];
-  for(const l of L){ if(l.type==='break_start') st=l.at; else if((l.type==='break_end'||l.type==='out') && st!=null){ const d=dayStart(st); cum[d]=(cum[d]||0)+(l.at-st); const au=(l.auto||l.by==='auto') && !l.forgiven; const ok=(cum[d]<=dayAllow(vid,d) || !!l.forgiven) && !au; if(ok){ ontime++; ontimeAts.push(l.at); } else if(!au) late++; if(!au) acts.push({at:l.at, good:ok}); st=null; } }
+  const okDay={};
+  for(const l of L){ if(l.type==='break_start') st=l.at; else if((l.type==='break_end'||l.type==='out') && st!=null){ const d=dayStart(st); cum[d]=(cum[d]||0)+(l.at-st); const au=(l.auto||l.by==='auto') && !l.forgiven; const ok=(cum[d]<=dayAllow(vid,d) || !!l.forgiven) && !au; const short=(l.at-st)<5*60000; okDay[d]=okDay[d]||0; if(ok){ if(!short && okDay[d]<3){ ontime++; ontimeAts.push(l.at); okDay[d]++; acts.push({at:l.at, good:true}); } } else if(!au){ late++; acts.push({at:l.at, good:false}); } st=null; } }
   add('ontime','العودة من الاستراحة في الوقت', ontime*PTS.ontime);
   acts.sort((a,b)=>a.at-b.at); let streak=0, maxStreak=0, sb=0; const milestones=[];
   for(const a of acts){ if(a.good){ streak++; maxStreak=Math.max(maxStreak,streak); if(streak>=3) sb += streak>=6?5:3; if([3,6,10,15,20].includes(streak)) milestones.push({n:streak, at:a.at}); } else streak=0; }
@@ -1730,7 +1731,10 @@ function leadersCard(){
   return `<section class="card"><div class="card-h"><h2>👑 قادة اليوم</h2><span class="tiny muted">اختيار تلقائي بالتناوب حسب النقاط</span></div><div class="lead-row">${rows.map(x=>`<button class="lead-chip" data-act="open-vol" data-id="${L.byZone[x.z.id]}" style="--zc:${esc(x.z.color)}">${avatar(L.byZone[x.z.id],'av')}<div><b>${esc(x.v.name)}</b><span class="tiny muted">${esc(x.z.name)}</span></div></button>`).join('')}</div></section>`;
 }
 function leaderBanner(vid){ const L=cfg().leaders||{}; if(L.day!==dayKey()) return ''; const z=Object.entries(L.byZone||{}).find(([,id])=>id===vid); if(!z) return ''; const team=allVols().filter(v=>v.zone===z[0] && v.id!==vid).sort((a,b)=>a.name.localeCompare(b.name,'ar'));
-  const st=v=>{ if(v.status==='break') return ['استراحة','warn']; if(onMini(v)) return ['استراحة قصيرة','warn']; if(inPrayer(v)) return ['في الصلاة','ok']; if(v.status==='active') return ['في الزون','ok']; if(v.status==='out') return ['انصرف','idle']; return ['ما حضر','idle']; };
+  const mm=ms=>Math.max(0,Math.round(ms/60000));
+  const st=v=>{ if(v.status==='break'){ const el=now()-(v.breakAt||now()); const left=allowMs()-el; return left>=0?[`استراحة · طالع ${mm(el)}د · باقي ${mm(left)}د`,'warn']:[`⚠️ استراحة · متأخر ${mm(-left)}د`,'crit']; }
+    if(onMini(v)){ const left=v.mini.until-now(); return [v.mini.pend?'استراحة قصيرة (ما طلع)':`استراحة قصيرة · باقي ${mm(left)}د`,'warn']; }
+    if(inPrayer(v)){ const left=v.prayer.out+(prayCfg().dur||20)*60000-now(); return left>=0?[`في الصلاة · باقي ${mm(left)}د`,'ok']:[`⚠️ صلاة · متأخر ${mm(-left)}د`,'crit']; } if(v.status==='active') return ['في الزون','ok']; if(v.status==='out') return ['انصرف','idle']; return ['ما حضر','idle']; };
   const here=team.filter(v=>v.status==='active').length;
   return `<div class="lead-banner">👑 <b>أنت قائد ${esc(zName(z[0]))} اليوم!</b><span>تستاهلها بالتزامك، فريقك يعتمد عليك 💪</span></div>
   ${team.length?`<section class="card"><div class="card-h"><h3>👥 فريقك اليوم</h3><span class="tiny muted num">حاضر ${here} من ${team.length}</span></div><div class="list">${team.map(v=>{ const [t,c]=st(v); return `<div class="li" style="padding:8px 12px">${avatar(v.id)}<div class="grow"><div class="t small">${esc(v.name)}</div></div><span class="pill ${c} nodot tiny">${t}</span></div>`; }).join('')}</div></section>`:''}`; }
@@ -1761,7 +1765,8 @@ const sameGrp = (z1,z2) => { const a=zoneById(z1), b=zoneById(z2); if(!a||!b) re
 /* ---------- الضيافة (فاطمة) ---------- */
 ALERT_T.supply={t:'نقص ضيافة',c:'warn',i:'gift'}; ALERT_T.dalal={t:'طلب لدلال',c:'crit',i:'bell'};
 ALERT_T.ftask={t:'مهمة من دلال',c:'warn',i:'check'};
-const OPS_TYPES = ['supply','dalal','ftask'];
+ALERT_T.idea={t:'ملاحظة متطوع',c:'info',i:'note'};
+const OPS_TYPES = ['supply','dalal','ftask','idea'];
 const opsAlert = a => OPS_TYPES.includes(a.type);
 function hospDay(){ const h=cfg().hosp||{}; return h.day===dayKey()? h : {day:dayKey()}; }
 /* ---------- الاستراحات: مين برا ومين ما رجع ---------- */
@@ -2343,6 +2348,13 @@ function lateBreaks(vid){ const L=idx().byV[vid]||[]; const cum={}; let st=null;
   return out; }
 function lateBlock(vid){ const L=lateBreaks(vid); if(!L.length) return '';
   return `<section class="card"><div class="card-h"><h3>⏰ تأخر من الاستراحة</h3><span class="tiny muted">${L.length}</span></div><div class="list">${L.map(x=>`<div class="li" style="padding:8px 12px"><div class="grow small">${fmtDay(x.at)} · رجع ${fmtTime(x.at)} <span class="muted">(متأخر ${fmtDur(x.over)})</span></div><button class="btn sm ghost" data-act="late-forgive" data-id="${esc(x.id)}" data-v="${esc(vid)}" title="يرجع له ملصق منضبط ويتشال الخصم">إعفاء</button></div>`).join('')}</div><div class="card-b tiny muted">لو التأخير مو ذنبه (نسى يضغط "رجعت" أو ظرف)، اضغطي "إعفاء": يرجع له ملصق «منضبط» ويتشال خصمه.</div></section>`; }
+/* ملاحظات واقتراحات المتطوعين */
+function ideaPortal(vid){ const mine=Object.values(S.alerts).filter(a=>a.type==='idea' && a.by===vid).sort((a,b)=>b.at-a.at).slice(0,3);
+  return `<section class="card"><div class="card-h"><h3>📝 ملاحظاتك واقتراحاتك</h3></div><form class="card-b stack" style="gap:8px" data-form="idea"><textarea class="input" name="text" required maxlength="300" placeholder="شفت شي ممكن يتحسن؟ عندك فكرة؟ اكتبها هنا، والملاحظة المميزة تاخذ نقاط ⭐" style="min-height:70px"></textarea><button class="btn">إرسال الملاحظة</button>
+  ${mine.length?`<div class="stack" style="gap:4px">${mine.map(a=>`<div class="small row" style="justify-content:space-between;gap:8px"><span class="muted" style="flex:1">${esc(a.text)}</span>${a.pts?`<span class="pill ok nodot tiny">⭐ +${a.pts}</span>`:a.resolved?'<span class="pill nodot tiny">✓ انقرت</span>':'<span class="pill idle nodot tiny">وصلت</span>'}</div>`).join('')}</div>`:''}</form></section>`; }
+function ideasCard(){ if(!(isFull()||ROLE()==='zones')) return ''; const MZ=myZoneSet(); const L=Object.entries(S.alerts).filter(([,a])=>a.type==='idea' && !a.resolved && (!MZ||MZ.has(a.zone))).sort((a,b)=>b[1].at-a[1].at);
+  if(!L.length) return '';
+  return `<section class="card"><div class="card-h"><h2>📝 ملاحظات المتطوعين</h2><span class="pill nodot num">${L.length}</span></div><div class="list">${L.map(([id,a])=>`<div class="li" style="flex-wrap:wrap">${avatar(a.by)}<div class="grow"><div class="t small">${esc(a.text)}</div><div class="s">${esc(S.volunteers[a.by]?.name||'')} · ${esc(zName(a.zone))} · ${ago(a.at)}</div></div><div class="row" style="gap:6px"><button class="btn sm ok" data-act="idea-pts" data-id="${id}">⭐ نقاط</button><button class="btn sm ghost" data-act="idea-done" data-id="${id}">✓ قريتها</button></div></div>`).join('')}</div></section>`; }
 function payAdminBlock(vid){
   if(!payCfg().enabled) return ''; const b=payBal(vid); if(!b.days.length) return ''; const need=payCfg().minHours??6;
   return `<section class="card"><div class="card-h"><h3>💰 أيام البدل</h3><span class="tiny muted num">${b.okDays} يوم · ${b.bal} ريال</span></div><div class="list">${b.days.map(d=>{ const ok=d.ps.st==='due', man=d.ps.manual, today=d.k===dayKey(); const h=((d.ps.w||0)/3600000).toFixed(1);
@@ -2771,6 +2783,7 @@ function dashView(){
   </div></section>`:''}
   ${isFull()&&all.some(v=>v.status==='active'||v.status==='break')?`<section class="card"><div class="card-h"><h2>🌙 نهاية اليوم</h2><button class="btn sm primary" data-act="all-out">انصراف الكل (${all.filter(v=>v.status==='active'||v.status==='break').length})</button></div></section>`:''}
   ${(setTimeout(autoCloseOld,0),'')}${lateOutCard()}
+  ${ideasCard()}
   ${quizAdminCard()}
   ${raceCard('')}
   ${tickerHtml()}
@@ -3269,6 +3282,7 @@ function portalView(vid){
     ${prayerPortal(vid)}
     ${rollPortal(vid)}
     ${raceCard(v.zone)}
+    ${ideaPortal(vid)}
     ${tickerHtml()}
     ${openLost().map(x=>`<div class="lost-banner"><b>${ic('eye')} ${LOST_T[x.kind]}</b><div>${esc(x.desc)}</div><div class="small" style="opacity:.85">آخر مشاهدة: ${esc(zName(x.zone))} · ${ago(x.at)}</div><button class="btn" data-act="lost-found" data-id="${x.id}">${ic('check')} لقيته</button></div>`).join('')}
     ${needsEnergy(v)?`<section class="card card-b stack" style="gap:10px"><h3>كيف طاقتك الآن؟</h3><div class="epick">${[3,2,1].map(l=>`<button class="btn" data-act="v-energy" data-l="${l}">${energyBar(l)}<span>${ENERGY[l].t}</span></button>`).join('')}</div></section>`:''}
@@ -3949,6 +3963,8 @@ const ACT = {
   'pen-toggle': el=>{ const c=cfg(); const on=el.checked; const o={...c, penalty:{...(c.penalty||{}), on}}; if(on && !(c.penalty||{}).on){ delete o.penBase; } put('config','main',o); toast(on?'تفعّل الخصم من الحين':'انطفى الخصم','ok'); },
   'late-forgive': el=>{ const l=S.logs[el.dataset.id]; if(!l) return; put('logs', el.dataset.id, {...l, forgiven:true}); const pen=Object.entries(S.notes).filter(([,n])=>n.v===el.dataset.v && n.pen==='brk').sort((a,b)=>b[1].at-a[1].at)[0]; if(pen) del('notes', pen[0]); toast('تم الإعفاء ✅ رجع له الملصق وانشال الخصم','ok'); },
   'bulk-warn': ()=>openModal(`<div class="modal-h"><h2>⚠️ تنبيه لـ ${UI.sel.size} متطوع</h2><button class="btn ghost sm" data-act="close-modal" aria-label="إغلاق">${ic('x')}</button></div><form data-form="bulkwarn"><div class="modal-b stack"><div class="field"><label for="bw-t">سبب التنبيه</label><input class="input" id="bw-t" name="text" required maxlength="140" placeholder="مثال: عدم الالتزام بالتعليمات وترك الزون"></div><p class="tiny muted" style="margin:0">يوصل تعميم لزونهم، وينحسب على كل واحد مخالفة${penCfg().on?` وينخصم ${penCfg().warn} نقطة`:''}.</p></div><div class="modal-f"><button class="btn" style="color:var(--crit);border-color:var(--crit)">إرسال التنبيه</button></div></form>`),
+  'idea-done': el=>{ const a=S.alerts[el.dataset.id]; if(a) put('alerts',el.dataset.id,{...a,resolved:true,resolvedAt:now(),resolvedBy:myStaff()?.name||'المشرفة'}); },
+  'idea-pts': el=>{ const id=el.dataset.id; openModal(`<div class="modal-h"><h2>⭐ نقاط للملاحظة</h2><button class="btn ghost sm" data-act="close-modal" aria-label="إغلاق">${ic('x')}</button></div><form data-form="ideapts" data-id="${esc(id)}"><div class="modal-b"><div class="row" style="gap:8px">${[10,15,20,30].map(n=>`<label class="row small"><input type="radio" name="pts" value="${n}" ${n===15?'checked':''}> ${n}</label>`).join('')}</div></div><div class="modal-f"><button class="btn primary">${ic('gift')} أعطه النقاط</button></div></form>`); },
   'viol-all': ()=>{ UI.violAll=!UI.violAll; scheduleRender(); },
   'roll-ignore': el=>{ const l=S.logs[el.dataset.id]; if(l) put('logs', el.dataset.id, {...l, ignored:true}); toast('تم التجاهل، ما تنحسب غياب ✅','ok'); },
   'pay-approve': el=>{ const c=cfg(); put('config','main',{...c, payOk:{...(c.payOk||{}), [el.dataset.id+'_'+el.dataset.k]:now()}}); toast('تم اعتماد اليوم ✅','ok'); },
@@ -4070,6 +4086,8 @@ const FORMS = {
     const pts=String(fd.get('pts')||'30,20,10').split(/[,،\s]+/).map(Number).filter(n=>n>0).slice(0,5); const min=+fd.get('min')||5; const c=cfg();
     put('config','main',{...c, quiz:{id:uid('q'), q:String(fd.get('q')).trim(), opts:keep.map(x=>x.o), ans:ai, at:now(), until:now()+min*60000, pts:pts.length?pts:[30,20,10], all:!!fd.get('all'), awarded:[]}});
     put('msgs', uid('m'), {text:'❓ سؤال الساعة نزل! افتح المنصة وجاوب بسرعة، أول الإجابات الصح تكسب نقاط 🏆', at:now()}); closeModal(); toast('انرسل السؤال 🚀','ok'); },
+  idea: f=>{ const vid=getSes()?.id; const v=S.volunteers[vid]; const text=String(new FormData(f).get('text')||'').trim(); if(!text||!vid) return; put('alerts',uid('a'),{type:'idea',text,zone:v?.zone||'',by:vid,at:now(),resolved:false}); f.reset(); toast('وصلت ملاحظتك، شكراً لك 🤍','ok'); },
+  ideapts: f=>{ const id=f.dataset.id; const a=S.alerts[id]; if(!a) return; const pts=+new FormData(f).get('pts')||15; put('notes',uid('n'),{v:a.by,kind:'award',title:'ملاحظة مميزة 📝',pts,text:a.text,at:now()}); put('alerts',id,{...a,resolved:true,resolvedAt:now(),pts,resolvedBy:myStaff()?.name||'المشرفة'}); closeModal(); toast(`تم: +${pts} نقطة للملاحظة ⭐`,'ok'); },
   bulkwarn: async f=>{ const text=String(new FormData(f).get('text')||'').trim(); if(!text) return; const ids=[...UI.sel]; closeModal(); for(const id of ids){ put('notes',uid('n'),{v:id,kind:'warn',text,at:now(),by:myStaff()?.name||'المشرفة'}); if(DB) await sleep(30); } const zs=[...new Set(ids.map(id=>S.volunteers[id]?.zone).filter(Boolean))]; zs.forEach(z=>put('msgs',uid('m'),{text:`⚠️ تنبيه من المشرفة: ${text}`, target:z, at:now()})); UI.sel.clear(); toast(`انرسل التنبيه لـ ${ids.length} متطوع`,'ok'); scheduleRender(); },
   bulkaward: async f=>{ const fd=new FormData(f); const title=String(fd.get('title')||'').trim()||'مكافأة'; const pts=Math.max(1,Math.min(100,+fd.get('pts')||0)); const ids=[...UI.sel]; closeModal(); for(const id of ids){ put('notes',uid('n'),{v:id,kind:'award',title,pts,text:'',at:now()}); if(DB) await sleep(30); } UI.sel.clear(); toast(`تم منح ${pts} نقطة لـ ${ids.length} متطوع 🎉`,'ok'); scheduleRender(); },
   ftask: f=>{ const t=String(new FormData(f).get('text')||'').trim(); if(!t) return; put('alerts', uid('a'), {type:'ftask', text:t, zone:'', by:'', byName:myStaff()?.name||(String(AUTH.user?.email||'').toLowerCase()===DALAL.email?'دلال':'المشرفة'), at:now(), resolved:false}); closeModal(); toast('وصلت المهمة لفاطمة 📋','ok'); },
