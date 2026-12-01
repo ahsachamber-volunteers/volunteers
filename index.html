@@ -1676,7 +1676,11 @@ function dayPts(vid){ const ds=dayStart(); const L=(idx().byV[vid]||[]).filter(l
   p += (idx().notesByV[vid]||[]).filter(n=>n.at>=ds).reduce((t,n)=>t+(n.kind==='praise'?PTS.praise:n.kind==='award'?(n.pts||0):0)+((n.stars&&n.kind!=='warn')?n.stars*PTS.star:0),0);
   p += Object.values(S.missions).filter(m=>m.status==='done' && m.doneAt>=ds && (m.takers||[]).includes(vid)).reduce((t,m)=>t+(m.pts||0),0);
   return p; }
-function raceCompute(){ const out={}; for(const z of allZones()){ if(attendOnly(z)) continue; const ps=allVols().filter(v=>v.zone===z.id).map(v=>dayPts(v.id)).filter(x=>x!=null); if(!ps.length) continue; out[z.id]=Math.round(ps.reduce((a,b)=>a+b,0)/ps.length); } return out; }
+/* معدل معدَّل: الزون الصغير ينسحب معدله نحو المعدل العام، فيحتاج أداء أعلى عشان يتصدر (يمنع إن فرد واحد ممتاز يرفع زون من شخصين) */
+const RACE_K=4;
+function raceCompute(){ const by={}; for(const z of allZones()){ if(attendOnly(z)) continue; const ps=allVols().filter(v=>v.zone===z.id).map(v=>dayPts(v.id)).filter(x=>x!=null); if(ps.length) by[z.id]=ps; }
+  const all=Object.values(by).flat(); if(!all.length) return {}; const g=all.reduce((a,b)=>a+b,0)/all.length; const out={};
+  for(const [zid,ps] of Object.entries(by)){ const sum=ps.reduce((a,b)=>a+b,0); out[zid]=Math.round((sum + RACE_K*g)/(ps.length + RACE_K)); } return out; }
 let RACE_AT=0;
 function boardCompute(){ const lb=allVols().filter(v=>!zAttendOnly(v.zone)).map(v=>({v, g:gami(v.id)})).sort((a,b)=>b.g.p-a.g.p || b.g.w-a.g.w); const ranks={}; lb.forEach((x,i)=>ranks[x.v.id]=i+1); return {total:lb.length, ranks, top:lb.filter(x=>x.g.p>0).slice(0,5).map(x=>({id:x.v.id, n:x.v.name, p:x.g.p, l:x.g.li}))}; }
 function raceSync(){ if(!canAuto() || now()-RACE_AT<180000) return; RACE_AT=now(); const r=raceCompute(); const b=boardCompute(); const c=cfg(); const old=(c.race&&c.race.day===dayKey())?c.race.z:{};
@@ -1685,7 +1689,7 @@ function raceData(){ const c=cfg(); const z=(isFull()||ROLE())?raceCompute():((c
 function raceCard(myZone){
   const R=raceData(); if(R.length<2) return ''; const mx=Math.max(1,...R.map(x=>x.p)); const i=R.findIndex(x=>x.z.id===myZone);
   const msg = i<0 ? '' : i===0 ? '🥇 زونك في الصدارة! حافظوا عليها 🔥' : `زونك ${['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع'][i]||('رقم '+(i+1))}، باقي <b class="num">${R[i-1].p-R[i].p+1}</b> نقطة وتتجاوزون ${esc(R[i-1].z.name)} 💪`;
-  return `<section class="card race"><div class="card-h"><h3>🏁 سباق الزونات اليوم</h3><span class="tiny muted">معدل نقاط الفريق</span></div><div class="card-b stack" style="gap:8px">${R.map((x,k)=>`<div class="race-row ${x.z.id===myZone?'me':''}"><span class="race-n num">${k+1}</span><span class="race-name">${esc(x.z.name)}</span><span class="race-bar"><i style="width:${Math.max(6,Math.round(x.p/mx*100))}%;background:${esc(x.z.color)}"></i></span><b class="num">${x.p}</b></div>`).join('')}${msg?`<div class="small race-msg">${msg}</div>`:''}</div></section>`;
+  return `<section class="card race"><div class="card-h"><h3>🏁 سباق الزونات اليوم</h3><span class="tiny muted">معدل الفريق (عادل للزونات الصغيرة)</span></div><div class="card-b stack" style="gap:8px">${R.map((x,k)=>`<div class="race-row ${x.z.id===myZone?'me':''}"><span class="race-n num">${k+1}</span><span class="race-name">${esc(x.z.name)}</span><span class="race-bar"><i style="width:${Math.max(6,Math.round(x.p/mx*100))}%;background:${esc(x.z.color)}"></i></span><b class="num">${x.p}</b></div>`).join('')}${msg?`<div class="small race-msg">${msg}</div>`:''}</div></section>`;
 }
 /* قبل الصلاة بنص ساعة: تعميم لكل زون بجدول التناوب */
 function prayerBroadcast(){
@@ -3492,7 +3496,9 @@ function lostCard(){
   const open=openLost(); const found=Object.values(S.lost).filter(x=>x.status==='found').length;
   return `<section class="card" ${open.length?'style="border-color:#7c3aed;box-shadow:0 0 0 2px #ede9fe"':''}><div class="card-h"><h2>${ic('eye')} المفقودات والأطفال التائهين</h2><div class="row"><span class="tiny muted">${found} تم العثور عليهم</span><button class="btn sm" data-act="lost-new">${ic('plus')} بلاغ مفقود</button></div></div>
   ${open.length?`<div class="list">${open.map(x=>`<div class="li" style="flex-wrap:wrap"><span class="pill praise">${LOST_T[x.kind]}</span><div class="grow"><div class="t">${esc(x.desc)}</div><div class="s">آخر مشاهدة: ${esc(zName(x.zone))} · ${ago(x.at)}${x.contact?' · ولي الأمر: '+esc(x.contact):''}</div></div><button class="btn sm ok" data-act="lost-found" data-id="${x.id}">${ic('check')} تم العثور</button><button class="btn ghost sm" data-act="lost-close" data-id="${x.id}" aria-label="إغلاق">${ic('x')}</button></div>`).join('')}</div>`
-  :`<div class="empty small">البلاغ يوصل فوراً لكل المتطوعين وشاشة نقطة التسجيل، ومن يلقاه يضغط "لقيته" وياخذ ${PTS.finder} نقطة.</div>`}</section>`;
+  :`<div class="empty small">البلاغ يوصل فوراً لكل المتطوعين وشاشة نقطة التسجيل، ومن يلقاه يضغط "لقيته" وياخذ ${PTS.finder} نقطة.</div>`}
+  ${(()=>{ const fd=Object.entries(S.lost).filter(([,x])=>(x.status==='found'||x.status==='closed') && (x.foundAt||x.at)>=dayStart()).sort((a,b)=>(b[1].foundAt||b[1].at)-(a[1].foundAt||a[1].at)); return fd.length?`<div class="card-b"><div class="tiny muted" style="margin-bottom:6px">انحلّت اليوم:</div><div class="list">${fd.map(([id,x])=>`<div class="li" style="padding:6px 12px"><span class="pill ${x.status==='found'?'ok':'idle'} nodot tiny">${x.status==='found'?'✓ لقوه':'مقفل'}</span><div class="grow small"><div class="t small">${esc(x.desc)}</div><div class="s">${x.status==='found'?`لقاه: <b>${esc(x.foundBy==='admin'?'المشرفة':(S.volunteers[x.foundBy]?.name||'متطوع'))}</b> · ${fmtTime(x.foundAt)}`:'انقفل من المشرفة'}</div></div><button class="btn sm ghost" data-act="lost-reopen" data-id="${id}" title="رجّعه مفتوح">↩︎ إرجاع</button></div>`).join('')}</div></div>`:''; })()}
+  </section>`;
 }
 
 function attendDash(){
@@ -3949,6 +3955,7 @@ const ACT = {
   'reserve-call': el=>{ callReserve(el.dataset.id, el.dataset.for); closeModal(); },
   'lost-new': ()=>lostModal(),
   'lost-found': el=>{ const x=S.lost[el.dataset.id]; if(!x) return; const ses=getSes(); const by = ses?.role==='vol' ? ses.id : 'admin'; put('lost',el.dataset.id,{...x,status:'found',foundBy:by,foundAt:now(),foundZone:by!=='admin'?S.volunteers[by]?.zone||'':''}); toast(by!=='admin'?`شكراً لك! +${PTS.finder} نقطة وملصق "المنقذ"`:'تم تسجيل العثور','ok'); },
+  'lost-reopen': el=>{ const x=S.lost[el.dataset.id]; if(!x) return; const {foundBy,foundAt,foundZone,...r}=x; put('lost',el.dataset.id,{...r,status:'open'}); toast('رجع البلاغ مفتوح (وانشالت نقاط اللي ضغط لقيته)','ok'); },
   'lost-close': el=>{ const x=S.lost[el.dataset.id]; if(x) put('lost',el.dataset.id,{...x,status:'closed'}); },
   'del-ho': el=>del('handover',el.dataset.id),
   'k-energy': el=>{ const l=+el.dataset.l; const k=UI.kiosk; if(l) setEnergy(k.vid,l,'kiosk'); const extra = l===1 ? ' شكراً لصراحتك، بنراعي هذا في الاستراحات.' : ''; kioskDone(true, k.title, k.msg+extra, k.lu); },
