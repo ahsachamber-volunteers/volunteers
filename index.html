@@ -1779,7 +1779,7 @@ const sameGrp = (z1,z2) => { const a=zoneById(z1), b=zoneById(z2); if(!a||!b) re
 ALERT_T.supply={t:'نقص ضيافة',c:'warn',i:'gift'}; ALERT_T.dalal={t:'طلب لدلال',c:'crit',i:'bell'};
 ALERT_T.ftask={t:'مهمة من دلال',c:'warn',i:'check'};
 ALERT_T.idea={t:'ملاحظة متطوع',c:'info',i:'note'};
-const OPS_TYPES = ['supply','dalal','ftask','idea'];
+const OPS_TYPES = ['supply','dalal','ftask','idea','word'];
 const opsAlert = a => OPS_TYPES.includes(a.type);
 function hospDay(){ const h=cfg().hosp||{}; return h.day===dayKey()? h : {day:dayKey()}; }
 /* ---------- الاستراحات: مين برا ومين ما رجع ---------- */
@@ -2407,35 +2407,88 @@ const FIN_CSS=`#finOv{position:fixed;inset:0;z-index:9999;background:#0d0306;col
 #finOv .mos span{font-size:clamp(16px,2.4vw,30px);font-family:"Readex Pro";width:clamp(44px,6vw,78px);aspect-ratio:1;border-radius:50%;overflow:hidden;border:2px solid #e6b450;display:grid;place-items:center;font-weight:700;color:#2a0b12;opacity:0;transform:scale(.4);animation:finM .7s cubic-bezier(.2,.9,.2,1) forwards;box-shadow:0 0 18px rgba(230,180,80,.35)}
 #finOv .mos img{width:100%;height:100%;object-fit:cover;object-position:50% 22%}
 @keyframes finM{to{opacity:1;transform:none}}
+#finOv .dayk{font-family:"Readex Pro";font-size:clamp(22px,3.4vw,44px);margin-bottom:3vh}
+#finOv .sw{display:flex;flex-wrap:wrap;justify-content:center;gap:1.4vw;width:min(1100px,92vw)}
+#finOv .sw img{width:clamp(70px,9vw,130px);aspect-ratio:3/4;object-fit:cover;border-radius:14px;border:2px solid rgba(230,180,80,.7);box-shadow:0 10px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(20px) rotate(var(--r));animation:finM .7s forwards}
+#finOv .word{font-family:"Readex Pro";font-size:clamp(18px,2.6vw,34px);max-width:72vw;line-height:1.6;opacity:0;animation:finUp 1s .8s forwards}
+#finOv .word:before{content:"“";color:#e6b450;font-size:1.6em;vertical-align:-.3em;margin-inline-end:.2em}
+#finOv .story{max-width:76vw;display:grid;gap:2.4vh;justify-items:center}
+#finOv .story .k{font-size:clamp(15px,1.9vw,24px);color:#e6b450;letter-spacing:.5px}
+#finOv .story .t{font-family:"Readex Pro";font-size:clamp(22px,3.6vw,48px);line-height:1.55}
+#finOv .letter{max-width:min(860px,84vw);font-size:clamp(18px,2.5vw,32px);line-height:1.9;white-space:pre-wrap;text-align:right;min-height:30vh}
+#finOv .letter .cur{display:inline-block;width:2px;height:1.1em;background:#e6b450;vertical-align:-.15em;animation:finBlink 1s steps(2) infinite}
+@keyframes finBlink{50%{opacity:0}}
+#finOv .credits{position:absolute;inset:0;overflow:hidden;-webkit-mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent);mask-image:linear-gradient(transparent,#000 18%,#000 82%,transparent)}
+#finOv .roll{position:absolute;inset-inline:0;top:100%;text-align:center;display:grid;gap:2.2vh;animation:finRoll linear forwards}
+@keyframes finRoll{to{transform:translateY(calc(-100% - 100vh))}}
+#finOv .roll .hd{font-family:"Readex Pro";font-size:clamp(26px,4vw,56px);margin-bottom:4vh}
+#finOv .roll .zt{color:#e6b450;font-size:clamp(14px,1.8vw,22px);margin-top:3vh;letter-spacing:1px}
+#finOv .roll .n{font-size:clamp(20px,2.8vw,38px)}
+#finOv .grp{max-width:min(980px,86vw);max-height:56vh;border-radius:22px;border:3px solid #e6b450;box-shadow:0 0 80px rgba(230,180,80,.35);opacity:0;animation:finRing 1.6s .3s cubic-bezier(.2,.9,.2,1) forwards}
 #finOv .x{position:absolute;top:14px;left:14px;z-index:3;background:rgba(0,0,0,.35);color:#f7ecdf;border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:6px 14px;font:inherit;cursor:pointer;opacity:.5}
 #finOv .x:hover{opacity:1}`;
-let FIN_RUN=0;
-function finaleClose(){ FIN_RUN++; document.getElementById('finOv')?.remove(); try{ document.exitFullscreen&&document.fullscreenElement&&document.exitFullscreen(); }catch{} }
+let FIN_RUN=0, FIN_AUDIO=null;
+function finaleClose(){ FIN_RUN++; try{ if(FIN_AUDIO){ const a=FIN_AUDIO; FIN_AUDIO=null; let v=a.volume; const f=setInterval(()=>{ v=Math.max(0,v-.08); a.volume=v; if(v<=0){ clearInterval(f); a.pause(); } },120); } }catch{} document.getElementById('finOv')?.remove(); try{ document.exitFullscreen&&document.fullscreenElement&&document.exitFullscreen(); }catch{} }
+function finaleWords(){ const m={}; Object.values(S.alerts||{}).filter(a=>a.type==='word' && a.text).sort((a,b)=>a.at-b.at).forEach(a=>{ m[a.by]=a.text; }); return m; }
+function finaleStories(V){ const out=[]; const nm=id=>S.volunteers[id]?.name||''; const dayN=t=>{ const ks=[...new Set(Object.values(S.logs).filter(l=>l.type==='in').map(l=>dayKey(l.at)))].sort(); const i=ks.indexOf(dayKey(t)); return i>=0?['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر'][i]||'':''; };
+  Object.values(S.lost||{}).filter(x=>x.status==='found' && x.foundBy && x.foundBy!=='admin' && nm(x.foundBy)).slice(0,2).forEach(x=>out.push({k:`في اليوم ${dayN(x.foundAt||x.at)}`, t:`${firstName(nm(x.foundBy))} لقى ${x.kind==='child'?'طفل تايه':'مفقود'} ورجّعه لأهله 🤍`}));
+  Object.values(S.notes||{}).filter(n=>n.kind==='praise' && n.text && n.text.length>15 && nm(n.v)).sort((a,b)=>(b.stars||0)-(a.stars||0)).slice(0,2).forEach(n=>out.push({k:`عن ${firstName(nm(n.v))} قالت المشرفة`, t:`“${n.text}”`}));
+  Object.values(S.thanks||{}).filter(t=>t.msg && t.msg.length>8).slice(-2).forEach(t=>{ const v=findByCode(t.code); out.push({k:`رسالة من زائر${v?' إلى '+firstName(v.name):''}`, t:`“${t.msg}”`}); });
+  return out.slice(0,5); }
+async function finaleSelfies(){ const days=[...new Set(Object.values(S.logs).filter(l=>l.type==='in').map(l=>dayKey(l.at)))].sort(); const out=[];
+  for(const k of days){ let imgs=[];
+    if(DB){ try{ const sn=await DB.collection('selfies').where('day','==',k).limit(14).get(); imgs=sn.docs.map(d=>d.data().img).filter(Boolean); }catch(e){} }
+    else imgs=Object.values(S.selfies||{}).filter(x=>x.day===k && x.img).map(x=>x.img).slice(0,14);
+    out.push({k, imgs}); }
+  return out; }
 async function finalePlay(){
   finaleClose(); const run=++FIN_RUN; const ok=()=>run===FIN_RUN;
   if(!document.getElementById('finCss')){ const st=document.createElement('style'); st.id='finCss'; st.textContent=FIN_CSS; document.head.appendChild(st); }
   const ov=document.createElement('div'); ov.id='finOv'; ov.innerHTML='<div class="bg"></div><div class="vig"></div><button class="x" onclick="finaleClose()">✕ إغلاق</button>'; document.body.appendChild(ov);
   try{ ov.requestFullscreen&&ov.requestFullscreen().catch(()=>{}); }catch{}
+  /* الموسيقى: ملف finale.mp3 في نفس مكان المنصة */
+  try{ const au=new Audio('finale.mp3'); au.volume=0; FIN_AUDIO=au; au.play().then(()=>{ let v=0; const f=setInterval(()=>{ v=Math.min(.85,v+.05); au.volume=v; if(v>=.85) clearInterval(f); },200); }).catch(()=>{}); }catch{}
   for(let i=0;i<34;i++){ const b=document.createElement('i'); b.className='bokeh'; const z=6+Math.random()*26; b.style.cssText=`width:${z}px;height:${z}px;left:${Math.random()*100}vw;animation-duration:${10+Math.random()*16}s;animation-delay:${-Math.random()*20}s;opacity:${.15+Math.random()*.5}`; ov.insertBefore(b, ov.children[1]); }
   const W=ms=>new Promise(r=>setTimeout(r,ms));
   const scene=async(html,ms)=>{ if(!ok()) return; const d=document.createElement('div'); d.className='sc'; d.innerHTML=html; ov.appendChild(d); await W(60); d.classList.add('on'); await W(ms); d.classList.remove('on'); await W(1100); d.remove(); };
   const V=finaleVols(); const hrs=Math.round(V.reduce((t,x)=>t+x.h,0)); const days=new Set(Object.values(S.logs).filter(l=>l.type==='in').map(l=>dayKey(l.at))).size;
   const thx=Object.keys(S.thanks||{}).length; const helped=thx + Object.values(S.lost||{}).filter(x=>x.status==='found').length + Object.values(S.alerts||{}).filter(a=>a.resolved && !OPS_TYPES.includes(a.type)).length;
-  const logo=logoUrl(); const ev=esc(cfg().eventName||'الفعالية');
+  const logo=logoUrl(); const ev=esc(cfg().eventName||'الفعالية'); const words=finaleWords(); const selP=finaleSelfies();
   for(const n of ['٣','٢','١']) await scene(`<div class="cd gold">${n}</div>`,800);
   await scene(`<div>${logo?`<img class="lg" src="${esc(logo)}" alt="">`:''}<div class="h1">شكراً <span class="gold">لأبطال</span><br>${ev}</div><div class="line"></div><div class="h2">${days>2?days+' أيام':'أيام'} من العطاء… وهذا أثركم</div></div>`,4200);
+  if(!ok()) return;
+  /* رحلة الأيام بصور السيلفي */
+  const SD=await selP; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
+  if(SD.some(d=>d.imgs.length)){ await scene(`<div class="h1" style="font-size:clamp(28px,5vw,70px)">رحلتنا… <span class="gold">يوم بيوم</span></div>`,2200);
+    for(let i=0;i<SD.length;i++){ const d=SD[i]; if(!d.imgs.length) continue; if(!ok()) return; await scene(`<div><div class="dayk gold">اليوم ${ord[i]||i+1} · ${esc(fmtKey(d.k))}</div><div class="sw">${d.imgs.map((im,j)=>`<img src="${esc(im)}" alt="" style="--r:${(Math.random()*8-4).toFixed(1)}deg;animation-delay:${(j*0.08).toFixed(2)}s">`).join('')}</div></div>`,2300); } }
   if(!ok()) return;
   { const stats=[[V.length,'متطوع ومتطوعة'],[hrs,'ساعة عطاء'],[days,'أيام'],[helped,'موقف ساعدتوا فيه']].filter(x=>x[0]>0);
     const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1" style="font-size:clamp(26px,4.5vw,60px)">أثركم <span class="gold">بالأرقام</span></div><div class="st">${stats.map(x=>`<div><b class="gold" data-n="${x[0]}">٠</b><span>${x[1]}</span></div>`).join('')}</div></div>`; ov.appendChild(d); await W(60); d.classList.add('on');
     for(const c of d.querySelectorAll('.st div')){ if(!ok()) return; c.classList.add('on'); const b=c.querySelector('b'); const to=+b.dataset.n; const t0=performance.now(); const f=t=>{ const p=Math.min(1,(t-t0)/1500); b.textContent=Math.round(to*(1-Math.pow(1-p,3))).toLocaleString('ar-SA'); if(p<1&&ok()) requestAnimationFrame(f); }; requestAnimationFrame(f); await W(1000); }
     await W(3000); d.classList.remove('on'); await W(1100); d.remove(); }
+  /* قصص حقيقية */
+  const ST=finaleStories(V);
+  if(ST.length){ await scene(`<div class="h1" style="font-size:clamp(28px,5vw,70px)">لحظات <span class="gold">ما تنتسى</span></div>`,2200);
+    for(const x of ST){ if(!ok()) return; await scene(`<div class="story"><div class="k">${esc(x.k)}</div><div class="t">${esc(x.t)}</div></div>`,4200); } }
   await scene(`<div><div class="h1" style="font-size:clamp(28px,5vw,70px)">وهذولا <span class="gold">أبطالنا</span> 🤍</div></div>`,2600);
-  const per=V.length>30?2300:2900;
-  for(const x of V){ if(!ok()) return; const zc=zColor(x.v.zone);
-    await scene(`<div class="pv"><div class="ring" style="--zc:${zc}"><div class="in">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</div></div><div class="nm gold">${esc(x.v.name)}</div><div class="zn" style="--zc:${zc}"><i></i>فريق ${esc(zName(x.v.zone))}</div><div class="ql">${esc(finaleLine(x))}</div></div>`, per); }
+  for(const x of V){ if(!ok()) return; const zc=zColor(x.v.zone); const w=words[x.v.id];
+    await scene(`<div class="pv"><div class="ring" style="--zc:${zc}"><div class="in">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</div></div><div class="nm gold">${esc(x.v.name)}</div><div class="zn" style="--zc:${zc}"><i></i>فريق ${esc(zName(x.v.zone))}</div>${w?`<div class="word">${esc(w)}</div>`:`<div class="ql">${esc(finaleLine(x))}</div>`}</div>`, w?3600:2400); }
   if(!ok()) return;
-  { const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1">كل عام وأنتم <span class="gold">أبطال</span> 🤍</div><div class="h2">اليوم العالمي للتطوع · ٥ ديسمبر</div><div class="mos">${V.map((x,i)=>`<span style="background:${zColor(x.v.zone)};animation-delay:${(i*0.09).toFixed(2)}s">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</span>`).join('')}</div><div class="h2" style="margin-top:4vh">${logo?`<img src="${esc(logo)}" alt="" style="height:44px;vertical-align:middle;margin-inline-end:10px">`:''}${ev}</div></div>`; ov.appendChild(d); await W(60); d.classList.add('on'); }
+  /* رسالة منك تنكتب حرف حرف */
+  const msg=String(cfg().finaleMsg||'').trim();
+  if(msg){ const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div class="letter"><span class="tx"></span><span class="cur"></span></div>`; ov.appendChild(d); await W(60); d.classList.add('on'); const tx=d.querySelector('.tx'); const per=Math.max(25,Math.min(70,22000/msg.length));
+    for(const ch of msg){ if(!ok()) return; tx.textContent+=ch; await W(ch==='\n'?400:per); } await W(4500); d.classList.remove('on'); await W(1100); d.remove(); }
+  if(!ok()) return;
+  /* أسماء الأبطال مثل نهاية الأفلام */
+  { const byZ={}; V.forEach(x=>{ (byZ[x.v.zone]=byZ[x.v.zone]||[]).push(x.v.name); }); const secs=Math.max(18, V.length*0.9+8);
+    const d=document.createElement('div'); d.className='sc on'; d.style.transition='none'; d.innerHTML=`<div class="credits"><div class="roll" style="animation-duration:${secs}s"><div class="hd gold">أبطال هذه الحكاية</div>${Object.entries(byZ).map(([z,ns])=>`<div class="zt">فريق ${esc(zName(z))}</div>${ns.map(n=>`<div class="n">${esc(n)}</div>`).join('')}`).join('')}<div class="zt" style="margin-top:6vh">والمشرفات</div>${Object.values({...STAFF_DEFAULT,...(cfg().staff||{})}).map(x=>`<div class="n">${esc(x.name||'')}</div>`).join('')}</div></div>`; ov.appendChild(d); await W(secs*1000); d.remove(); }
+  if(!ok()) return;
+  /* الصورة الجماعية (group.jpg) والختام */
+  const grpOk=await new Promise(r=>{ const im=new Image(); im.onload=()=>r(true); im.onerror=()=>r(false); im.src='group.jpg?'+dayKey(); });
+  { const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1">كل عام وأنتم <span class="gold">أبطال</span> 🤍</div><div class="h2">اليوم العالمي للتطوع · ٥ ديسمبر</div>${grpOk?`<img class="grp" src="group.jpg?${dayKey()}" alt="" style="margin-top:3vh">`:`<div class="mos">${V.map((x,i)=>`<span style="background:${zColor(x.v.zone)};animation-delay:${(i*0.09).toFixed(2)}s">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</span>`).join('')}</div>`}<div class="h2" style="margin-top:3vh">${logo?`<img src="${esc(logo)}" alt="" style="height:44px;vertical-align:middle;margin-inline-end:10px">`:''}${ev}</div></div>`; ov.appendChild(d); await W(60); d.classList.add('on'); }
 }
+function wordPortal(vid){ if(!cfg().wordOn) return ''; const mine=finaleWords()[vid];
+  return `<section class="card" style="border-color:#e6b450"><div class="card-h"><h3>💬 كلمتك لليلة الأثر</h3></div><form class="card-b stack" style="gap:8px" data-form="word"><div class="small">في جملة وحدة من قلبك: <b>وش تعلمت أو وش ما راح تنساه من أصالة الشرق؟</b> 🤍<br><span class="muted tiny">كلمتك بتطلع تحت صورتك في عرض الختام</span></div><textarea class="input" name="text" required maxlength="140" placeholder="اكتب كلمتك…" style="min-height:64px" data-sticky>${esc(mine||'')}</textarea><button class="btn primary">${mine?'تحديث كلمتي':'إرسال كلمتي'} ✨</button>${mine?'<div class="tiny" style="color:var(--ok)">✓ وصلت كلمتك، شكراً لك 🤍</div>':''}</form></section>`; }
 /* بطاقة أثري في صفحة المتطوع */
 const finaleCardOn = () => !!cfg().finaleCard;
 function impactCard(vid){
@@ -3380,6 +3433,7 @@ function portalView(vid){
     ${leaderBanner(vid)}
     ${pingBanner(v)}
     ${impactCard(vid)}
+    ${wordPortal(vid)}
     ${miniBanner(v)}
     ${breakEndAlert(v)}
     ${quizBanner(vid)}
@@ -3809,7 +3863,10 @@ function honorsView(){
       <p class="small muted" style="margin:0">${CHAL[type].d}. يظهر التحدي وترتيب الفريق في حساب كل متطوع.</p>
       ${rk.length?`<div class="list">${rk.map((x,i)=>`<div class="li"><b class="num" style="width:20px;font-size:1.1rem;color:${i===0?'#c99a06':'var(--muted)'}">${i+1}</b><span class="zdot" style="--zc:${esc(x.z.color)}"></span><div class="grow"><div class="t">فريق ${esc(x.z.name)}</div><div class="s">${esc(x.val)} · ${x.mem.length} عضو · متوسط النقاط ${x.avgP}</div></div>${i===0?'<span class="pill ok">متصدر</span>':''}</div>`).join('')}</div>`:'<div class="empty small">يبدأ التحدي بعد حضور الفرق.</div>'}
     </div></section>`; })()}
-  ${isFull()?`<section class="card" style="border-color:#e6b450"><div class="card-h"><h2>✨ ليلة الأثر · اليوم العالمي للتطوع</h2></div><div class="card-b stack" style="gap:10px"><div class="small muted">عرض ختام سينمائي بصور المتطوعين وأرقامهم الحقيقية، وبطاقة "أثري" تطلع في جوال كل متطوع.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="finale-play">🎬 تشغيل عرض الختام</button><button class="btn ${finaleCardOn()?'ok':''}" data-act="finale-card">${finaleCardOn()?'✓ بطاقة أثري ظاهرة للمتطوعين (إخفاء)':'📱 إظهار بطاقة أثري للمتطوعين'}</button></div></div></section>`:''}
+  ${isFull()?`<section class="card" style="border-color:#e6b450"><div class="card-h"><h2>✨ ليلة الأثر · اليوم العالمي للتطوع</h2></div><div class="card-b stack" style="gap:10px"><div class="small muted">عرض ختام سينمائي بصور المتطوعين وأرقامهم الحقيقية، وبطاقة "أثري" تطلع في جوال كل متطوع.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="finale-play">🎬 تشغيل عرض الختام</button><button class="btn ${finaleCardOn()?'ok':''}" data-act="finale-card">${finaleCardOn()?'✓ بطاقة أثري ظاهرة للمتطوعين (إخفاء)':'📱 إظهار بطاقة أثري للمتطوعين'}</button></div>
+    <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn ${cfg().wordOn?'ok':''}" data-act="word-toggle">${cfg().wordOn?'✓ طلب "كلمتك" ظاهر للمتطوعين (إخفاء)':'💬 اطلب من المتطوعين كلمتهم'}</button><span class="small muted num">وصلت ${Object.keys(finaleWords()).length} كلمة</span></div>
+    <div class="field"><label class="small" for="fin-msg">✍️ رسالتك اللي تنكتب حرف حرف في العرض</label><textarea class="input" id="fin-msg" data-sticky data-finmsg style="min-height:110px" placeholder="أبطالي… من أول يوم وأنتم…">${esc(cfg().finaleMsg||'')}</textarea><button class="btn sm" data-act="finmsg-save" style="margin-top:6px">حفظ الرسالة</button></div>
+    <div class="tiny muted">🎵 <b>الموسيقى:</b> ارفعي ملف صوت باسم <b>finale.mp3</b> على GitHub بنفس مكان المنصة، ويشتغل مع العرض تلقائياً.<br>📸 <b>الصورة الجماعية:</b> ارفعيها باسم <b>group.jpg</b>، وتطلع في الختام.</div></div></section>`:''}
   <section class="card"><div class="card-h"><h2>${ic('trophy')} فئات التكريم في نهاية الفعالية</h2><span class="tiny muted">تتحدث مباشرة</span></div><div class="card-b podium">
     ${cats.map(([t,d,i,c,w,f])=>`<div class="award-card" ${w?`data-act="open-vol" data-id="${w.v.id}" style="cursor:pointer"`:''}>${sticker({t:'',i,c},true,46).replace('<span class="tiny" style="font-weight:600;"></span>','')}<div class="grow"><div class="tiny muted">${t}</div><div class="t" style="font-weight:700">${w?esc(w.v.name):'—'}</div><div class="tiny muted">${w?f(w):d}</div></div></div>`).join('')}
   </div></section>
@@ -4072,6 +4129,8 @@ const ACT = {
   'idea-done': el=>{ const a=S.alerts[el.dataset.id]; if(a) put('alerts',el.dataset.id,{...a,resolved:true,resolvedAt:now(),resolvedBy:myStaff()?.name||'المشرفة'}); },
   'idea-pts': el=>{ const id=el.dataset.id; openModal(`<div class="modal-h"><h2>⭐ نقاط للملاحظة</h2><button class="btn ghost sm" data-act="close-modal" aria-label="إغلاق">${ic('x')}</button></div><form data-form="ideapts" data-id="${esc(id)}"><div class="modal-b"><div class="row" style="gap:8px">${[10,15,20,30].map(n=>`<label class="row small"><input type="radio" name="pts" value="${n}" ${n===15?'checked':''}> ${n}</label>`).join('')}</div></div><div class="modal-f"><button class="btn primary">${ic('gift')} أعطه النقاط</button></div></form>`); },
   'finale-play': ()=>{ finalePlay(); },
+  'word-toggle': ()=>{ const c=cfg(); put('config','main',{...c, wordOn:!c.wordOn}); toast(c.wordOn?'انخفى طلب الكلمة':'ظهر طلب "كلمتك" لكل المتطوعين 💬','ok'); },
+  'finmsg-save': ()=>{ const t=document.getElementById('fin-msg')?.value||''; const c=cfg(); put('config','main',{...c, finaleMsg:t}); toast('انحفظت رسالتك ✍️','ok'); },
   'finale-card': ()=>{ const c=cfg(); put('config','main',{...c, finaleCard:!c.finaleCard}); toast(c.finaleCard?'انخفت بطاقة أثري':'ظهرت بطاقة أثري لكل المتطوعين ✨','ok'); },
   'viol-all': ()=>{ UI.violAll=!UI.violAll; scheduleRender(); },
   'roll-ignore': el=>{ const l=S.logs[el.dataset.id]; if(l) put('logs', el.dataset.id, {...l, ignored:true}); toast('تم التجاهل، ما تنحسب غياب ✅','ok'); },
@@ -4194,6 +4253,7 @@ const FORMS = {
     const pts=String(fd.get('pts')||'30,20,10').split(/[,،\s]+/).map(Number).filter(n=>n>0).slice(0,5); const min=+fd.get('min')||5; const c=cfg();
     put('config','main',{...c, quiz:{id:uid('q'), q:String(fd.get('q')).trim(), opts:keep.map(x=>x.o), ans:ai, at:now(), until:now()+min*60000, pts:pts.length?pts:[30,20,10], all:!!fd.get('all'), awarded:[]}});
     put('msgs', uid('m'), {text:'❓ سؤال الساعة نزل! افتح المنصة وجاوب بسرعة، أول الإجابات الصح تكسب نقاط 🏆', at:now()}); closeModal(); toast('انرسل السؤال 🚀','ok'); },
+  word: f=>{ const vid=getSes()?.id; const v=S.volunteers[vid]; const text=String(new FormData(f).get('text')||'').trim(); if(!text||!vid) return; put('alerts',uid('a'),{type:'word',text,zone:v?.zone||'',by:vid,at:now(),resolved:true}); toast('وصلت كلمتك، شكراً لك 🤍','ok'); },
   idea: f=>{ const vid=getSes()?.id; const v=S.volunteers[vid]; const text=String(new FormData(f).get('text')||'').trim(); if(!text||!vid) return; put('alerts',uid('a'),{type:'idea',text,zone:v?.zone||'',by:vid,at:now(),resolved:false}); f.reset(); toast('وصلت ملاحظتك، شكراً لك 🤍','ok'); },
   ideapts: f=>{ const id=f.dataset.id; const a=S.alerts[id]; if(!a) return; const pts=+new FormData(f).get('pts')||15; put('notes',uid('n'),{v:a.by,kind:'award',title:'ملاحظة مميزة 📝',pts,text:a.text,at:now()}); put('alerts',id,{...a,resolved:true,resolvedAt:now(),pts,resolvedBy:myStaff()?.name||'المشرفة'}); closeModal(); toast(`تم: +${pts} نقطة للملاحظة ⭐`,'ok'); },
   bulkwarn: async f=>{ const text=String(new FormData(f).get('text')||'').trim(); if(!text) return; const ids=[...UI.sel]; closeModal(); for(const id of ids){ put('notes',uid('n'),{v:id,kind:'warn',text,at:now(),by:myStaff()?.name||'المشرفة'}); if(DB) await sleep(30); } const zs=[...new Set(ids.map(id=>S.volunteers[id]?.zone).filter(Boolean))]; zs.forEach(z=>put('msgs',uid('m'),{text:`⚠️ تنبيه من المشرفة: ${text}`, target:z, at:now()})); UI.sel.clear(); toast(`انرسل التنبيه لـ ${ids.length} متطوع`,'ok'); scheduleRender(); },
