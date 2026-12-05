@@ -2479,7 +2479,7 @@ let FIN_SELF=null, FIN_SELF_P=null, FIN_GRP=null;
 function finaleSelfies(force){ if(FIN_SELF_P && !force) return FIN_SELF_P;
   FIN_SELF_P=(async()=>{ const days=finaleDays();
     const out=await Promise.all(days.map(async k=>{ let imgs=[];
-      if(DB){ for(let a=0;a<2 && !imgs.length;a++){ try{ const sn=await DB.collection('selfies').where('day','==',k).limit(5).get(); imgs=sn.docs.map(d=>d.data().img).filter(Boolean); }catch(e){ await new Promise(r=>setTimeout(r,800)); } } }
+      if(DB){ for(let a=0;a<2 && !imgs.length;a++){ try{ const sn=await DB.collection('selfies').where('day','==',k).limit(3).get(); imgs=sn.docs.map(d=>d.data().img).filter(Boolean); }catch(e){ await new Promise(r=>setTimeout(r,800)); } } }
       if(!imgs.length) imgs=Object.values(S.selfies||{}).filter(x=>x.day===k && x.img).map(x=>x.img).slice(0,14);
       return {k, imgs}; }));
     FIN_SELF=out; scheduleRender&&scheduleRender(); return out; })();
@@ -2498,7 +2498,7 @@ async function finalePlay(){
   const scene=async(html,ms)=>{ if(!ok()) return; const d=document.createElement('div'); d.className='sc'; d.innerHTML=html; ov.appendChild(d); await W(60); d.classList.add('on'); await W(ms); d.classList.remove('on'); await W(1100); d.remove(); };
   const V=finaleVols(); const hrs=Math.round(V.reduce((t,x)=>t+x.h,0)); const days=new Set(Object.values(S.logs).filter(l=>l.type==='in').map(l=>dayKey(l.at))).size;
   const thx=Object.keys(S.thanks||{}).length; const helped=thx + Object.values(S.lost||{}).filter(x=>x.status==='found').length + Object.values(S.alerts||{}).filter(a=>a.resolved && !OPS_TYPES.includes(a.type)).length;
-  const logo=logoUrl(); const ev=esc(cfg().eventName||'الفعالية'); const words=finaleWords(); const selP=finaleSelfies(true);
+  const logo=logoUrl(); const ev=esc(cfg().eventName||'الفعالية'); const words=finaleWords(); const selP=finaleSelfies(!FIN_SELF);
   for(const n of ['٣','٢','١']) await scene(`<div class="cd gold">${n}</div>`,800);
   await scene(`<div>${logo?`<img class="lg" src="${esc(logo)}" alt="">`:''}<div class="h1">شكراً <span class="gold">لأبطال</span><br>${ev}</div><div class="line"></div><div class="h2">${days>2?days+' أيام':'أيام'} من العطاء… وهذا أثركم</div></div>`,4200);
   if(!ok()) return;
@@ -2515,10 +2515,10 @@ async function finalePlay(){
   if(!ok()) return;
   if(!ok()) return;
   /* رحلة الأيام: صور المتطوعين اللي حضروا كل يوم */
-  const SD0=(await Promise.race([selP, W(5000).then(()=>FIN_SELF||[])]))||[]; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
+  const SD0=(await Promise.race([selP, W(8000).then(()=>FIN_SELF||[])]))||[]; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
   const byDay={}; Object.values(S.logs).filter(l=>l.type==='in').forEach(l=>{ const k=dayKey(l.at); (byDay[k]=byDay[k]||new Set()).add(l.v); });
   const SD=[...new Set([...Object.keys(byDay), ...SD0.map(x=>x.k)])].sort().map(k=>{ const ids=[...(byDay[k]||[])]; let imgs=ids.map(id=>profOf(id)?.photo).filter(Boolean); if(imgs.length<3){ const sf=(SD0.find(x=>x.k===k)?.imgs)||[]; imgs=imgs.concat(sf); } return {k, n:ids.length, imgs:imgs.sort(()=>Math.random()-.5).slice(0,16)}; }).filter(d=>d.n>0||d.imgs.length);
-  if(SD.length){ const pool=[...new Set([...allVols().map(v=>profOf(v.id)?.photo).filter(Boolean), ...SD.flatMap(d=>d.imgs)])].sort(()=>Math.random()-.5).slice(0,28);
+  if(SD.length){ const sf=SD0.flatMap(d=>d.imgs.slice(0,3)); const prof=allVols().map(v=>profOf(v.id)?.photo).filter(Boolean).sort(()=>Math.random()-.5); const pool=[...new Set([...sf, ...prof])].slice(0,28);
     const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1" style="font-size:clamp(28px,4.8vw,66px)">رحلتنا… <span class="gold">${SD.length.toLocaleString('ar-SA')} أيام</span></div><div class="dayk gold" style="margin:2vh 0 3vh;min-height:1.4em" id="finTick"></div>${pool.length?`<div class="fsw">${pool.map((im,j)=>`<img src="${esc(im)}" alt="" style="--r:${(Math.random()*8-4).toFixed(1)}deg;animation-delay:${(j*0.12).toFixed(2)}s" onerror="this.remove()">`).join('')}</div>`:''}</div>`; ov.appendChild(d); await W(60); d.classList.add('on');
     const tk=d.querySelector('#finTick'); for(let i=0;i<SD.length;i++){ if(!ok()) return; tk.textContent=`اليوم ${ord[i]||i+1} · ${fmtKey(SD[i].k)}${SD[i].n?` · ${SD[i].n.toLocaleString('ar-SA')} بطل`:''}`; await W(Math.max(450, 5000/SD.length)); }
     tk.textContent=`${SD.length.toLocaleString('ar-SA')} أيام… وكل يوم كنتم فيه أبطال 🤍`; await W(3000); d.classList.remove('on'); await W(1100); d.remove(); }
