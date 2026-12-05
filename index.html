@@ -2369,6 +2369,19 @@ function lateBlock(vid){ const L=lateBreaks(vid); if(!L.length) return '';
 function finaleVols(){ return allVols().filter(v=>(idx().byV[v.id]||[]).some(l=>l.type==='in')).map(v=>({v, g:gami(v.id), h:workedMs(v.id)/3600000, ph:profOf(v.id)?.photo||''})).sort((a,b)=>b.g.p-a.g.p); }
 function finaleLine(x){ const top=(x.g.br||[]).filter(b=>b.n>0 && !/حضور|ساعات/.test(b.t)).sort((a,b)=>b.n-a.n)[0]; const lv=x.g.level?.t||'';
   const bits=[`${Math.round(x.h)} ساعة عطاء`]; if(lv) bits.push(`مستوى ${lv}`); if(top) bits.push(top.t.replace(/^مكافأة: /,'')); return bits.join(' · '); }
+function finaleHeart(x, allDays){ const id=x.v.id; const fn=firstName(x.v.name); const L=idx().byV[id]||[];
+  const myDays=new Set(L.filter(l=>l.type==='in').map(l=>dayKey(l.at))).size;
+  const pr=Object.values(S.notes||{}).filter(n=>n.v===id && n.kind==='praise' && n.text && n.text.length>10 && n.text.length<120).sort((a,b)=>(b.stars||0)-(a.stars||0))[0];
+  if(pr) return `قالت عنه المشرفة: “${pr.text}”`;
+  if(Object.values(S.lost||{}).some(l=>l.foundBy===id && l.status==='found')) return `رجّع الطمأنينة لقلب أهلٍ كانوا يدورون على غاليهم 🤍`;
+  const th=Object.values(S.thanks||{}).filter(t=>t.code===x.v.code && t.msg && t.msg.length>8 && t.msg.length<110).slice(-1)[0];
+  if(th) return `كتب له زائر: “${th.msg}”`;
+  if(allDays>2 && myDays>=allDays) return `ما غاب ولا يوم… ${myDays} أيام كاملة من العطاء`;
+  const h=Math.round(x.h); const pool=[`${h} ساعة من وقته… أهداها لضيوف الأحساء`,`كان حاضر بابتسامته قبل لا يُطلب منه`,`كل زائر مرّ عليه… طلع بانطباع أجمل عن الأحساء`,`${h} ساعة… وأثر ما ينقاس بالساعات`];
+  return pool[(x.v.name.length+h)%pool.length]; }
+function finaleAwards(){ const txt=String(cfg().finaleAwards||'').trim(); const vs=allVols(); const find=n=>{ const k=normAr(n.trim()); return vs.find(v=>normAr(v.name)===k)||vs.find(v=>normAr(v.name).startsWith(k))||vs.find(v=>normAr(v.name).includes(k)); };
+  if(txt) return txt.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{ const m=l.split(/\s*[-:：|]\s*/); const t=m.length>1?m[0]:''; const nm=m.length>1?m.slice(1).join(' '):m[0]; const v=find(nm); return {t:t||'تكريم خاص', name:v?v.name:nm, v}; }).reverse();
+  const b=boardCompute().top.slice(0,3); const T=['🥇 المركز الأول','🥈 المركز الثاني','🥉 المركز الثالث']; return b.map((x,i)=>({t:T[i], name:x.n, v:S.volunteers[x.id], p:x.p})).reverse(); }
 const FIN_CSS=`#finOv{position:fixed;inset:0;z-index:9999;background:#0d0306;color:#f7ecdf;font-family:"IBM Plex Sans Arabic",system-ui,sans-serif;overflow:hidden;direction:rtl}
 #finOv .bg{position:absolute;inset:-10%;background:radial-gradient(ellipse at 50% 35%,rgba(122,40,56,.95),rgba(74,22,32,.85) 40%,#0d0306 78%);animation:finBreath 9s ease-in-out infinite}
 @keyframes finBreath{50%{transform:scale(1.06)}}
@@ -2457,6 +2470,13 @@ async function finalePlay(){
   for(const n of ['٣','٢','١']) await scene(`<div class="cd gold">${n}</div>`,800);
   await scene(`<div>${logo?`<img class="lg" src="${esc(logo)}" alt="">`:''}<div class="h1">شكراً <span class="gold">لأبطال</span><br>${ev}</div><div class="line"></div><div class="h2">${days>2?days+' أيام':'أيام'} من العطاء… وهذا أثركم</div></div>`,4200);
   if(!ok()) return;
+  /* التتويج: المراكز */
+  const AW=finaleAwards();
+  if(AW.length){ await scene(`<div class="h1" style="font-size:clamp(30px,5.5vw,76px)">ليلة <span class="gold">التتويج</span> 🏆</div>`,2400);
+    for(const a of AW){ if(!ok()) return; await scene(`<div class="h1 gold" style="font-size:clamp(30px,5vw,70px)">${esc(a.t)}</div>`,1800);
+      const v=a.v; const zc=v?zColor(v.zone):'#e6b450'; const ph=v?profOf(v.id)?.photo:'';
+      await scene(`<div class="pv"><div class="dayk gold" style="margin-bottom:2vh">${esc(a.t)}</div><div class="ring" style="--zc:${zc}"><div class="in">${ph?`<img src="${esc(ph)}" alt="">`:esc(initials(a.name))}</div></div><div class="nm gold">${esc(a.name)}</div>${v?`<div class="zn" style="--zc:${zc}"><i></i>فريق ${esc(zName(v.zone))}</div>`:''}${a.p?`<div class="ql num">${a.p.toLocaleString('ar-SA')} نقطة</div>`:''}</div>`,4600); } }
+  if(!ok()) return;
   /* رحلة الأيام بصور السيلفي */
   const SD=await selP; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
   if(SD.some(d=>d.imgs.length)){ await scene(`<div class="h1" style="font-size:clamp(28px,5vw,70px)">رحلتنا… <span class="gold">يوم بيوم</span></div>`,2200);
@@ -2472,7 +2492,7 @@ async function finalePlay(){
     for(const x of ST){ if(!ok()) return; await scene(`<div class="story"><div class="k">${esc(x.k)}</div><div class="t">${esc(x.t)}</div></div>`,4200); } }
   await scene(`<div><div class="h1" style="font-size:clamp(28px,5vw,70px)">وهذولا <span class="gold">أبطالنا</span> 🤍</div></div>`,2600);
   for(const x of V){ if(!ok()) return; const zc=zColor(x.v.zone); const w=words[x.v.id];
-    await scene(`<div class="pv"><div class="ring" style="--zc:${zc}"><div class="in">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</div></div><div class="nm gold">${esc(x.v.name)}</div><div class="zn" style="--zc:${zc}"><i></i>فريق ${esc(zName(x.v.zone))}</div>${w?`<div class="word">${esc(w)}</div>`:`<div class="ql">${esc(finaleLine(x))}</div>`}</div>`, w?3600:2400); }
+    await scene(`<div class="pv"><div class="ring" style="--zc:${zc}"><div class="in">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</div></div><div class="nm gold">${esc(x.v.name)}</div><div class="zn" style="--zc:${zc}"><i></i>فريق ${esc(zName(x.v.zone))}</div>${w?`<div class="word">${esc(w)}</div>`:`<div class="word" style="font-size:clamp(16px,2.2vw,28px)">${esc(finaleHeart(x,days))}</div>`}<div class="ql" style="margin-top:1.5vh;opacity:.7">${esc(finaleLine(x))}</div></div>`, 3400); }
   if(!ok()) return;
   /* رسالة منك تنكتب حرف حرف */
   const msg=String(cfg().finaleMsg||'').trim();
@@ -3868,6 +3888,7 @@ function honorsView(){
   ${isFull()?`<section class="card" style="border-color:#e6b450"><div class="card-h"><h2>✨ ليلة الأثر · اليوم العالمي للتطوع</h2></div><div class="card-b stack" style="gap:10px"><div class="small muted">عرض ختام سينمائي بصور المتطوعين وأرقامهم الحقيقية، وبطاقة "أثري" تطلع في جوال كل متطوع.</div><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="finale-play">🎬 تشغيل عرض الختام</button><button class="btn ${finaleCardOn()?'ok':''}" data-act="finale-card">${finaleCardOn()?'✓ بطاقة أثري ظاهرة للمتطوعين (إخفاء)':'📱 إظهار بطاقة أثري للمتطوعين'}</button></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn ${cfg().wordOn?'ok':''}" data-act="word-toggle">${cfg().wordOn?'✓ طلب "كلمتك" ظاهر للمتطوعين (إخفاء)':'💬 اطلب من المتطوعين كلمتهم'}</button><span class="small muted num">وصلت ${Object.keys(finaleWords()).length} كلمة</span></div>
     <div class="field"><label class="small" for="fin-msg">✍️ رسالتك اللي تنكتب حرف حرف في العرض</label><textarea class="input" id="fin-msg" data-sticky data-finmsg style="min-height:110px" placeholder="أبطالي… من أول يوم وأنتم…">${esc(cfg().finaleMsg||'')}</textarea><button class="btn sm" data-act="finmsg-save" style="margin-top:6px">حفظ الرسالة</button></div>
+    <div class="field"><label class="small" for="fin-aw">🏆 المراكز اللي تطلع ببداية العرض</label><textarea class="input" id="fin-aw" data-sticky style="min-height:90px" placeholder="المركز الأول - اسم المتطوع&#10;المركز الثاني - اسم المتطوع&#10;المركز الثالث - اسم المتطوع">${esc(cfg().finaleAwards||'')}</textarea><div class="tiny muted">كل سطر: اللقب - الاسم. اكتبي الأول فوق، والعرض يبدأ من آخر سطر وينتهي بالأول عشان التشويق. لو خليتيها فاضية، يطلع أعلى ٣ بالنقاط تلقائياً.</div><button class="btn sm" data-act="finaw-save" style="margin-top:6px">حفظ المراكز</button></div>
     <div class="tiny muted">🎵 <b>الموسيقى:</b> ارفعي ملف صوت باسم <b>finale.mp3</b> على GitHub بنفس مكان المنصة، ويشتغل مع العرض تلقائياً.<br>📸 <b>الصورة الجماعية:</b> ارفعيها باسم <b>group.jpg</b>، وتطلع في الختام.</div></div></section>`:''}
   <section class="card"><div class="card-h"><h2>${ic('trophy')} فئات التكريم في نهاية الفعالية</h2><span class="tiny muted">تتحدث مباشرة</span></div><div class="card-b podium">
     ${cats.map(([t,d,i,c,w,f])=>`<div class="award-card" ${w?`data-act="open-vol" data-id="${w.v.id}" style="cursor:pointer"`:''}>${sticker({t:'',i,c},true,46).replace('<span class="tiny" style="font-weight:600;"></span>','')}<div class="grow"><div class="tiny muted">${t}</div><div class="t" style="font-weight:700">${w?esc(w.v.name):'—'}</div><div class="tiny muted">${w?f(w):d}</div></div></div>`).join('')}
@@ -4132,6 +4153,7 @@ const ACT = {
   'idea-pts': el=>{ const id=el.dataset.id; openModal(`<div class="modal-h"><h2>⭐ نقاط للملاحظة</h2><button class="btn ghost sm" data-act="close-modal" aria-label="إغلاق">${ic('x')}</button></div><form data-form="ideapts" data-id="${esc(id)}"><div class="modal-b"><div class="row" style="gap:8px">${[10,15,20,30].map(n=>`<label class="row small"><input type="radio" name="pts" value="${n}" ${n===15?'checked':''}> ${n}</label>`).join('')}</div></div><div class="modal-f"><button class="btn primary">${ic('gift')} أعطه النقاط</button></div></form>`); },
   'finale-play': ()=>{ finalePlay(); },
   'word-toggle': ()=>{ const c=cfg(); put('config','main',{...c, wordOn:!c.wordOn}); toast(c.wordOn?'انخفى طلب الكلمة':'ظهر طلب "كلمتك" لكل المتطوعين 💬','ok'); },
+  'finaw-save': ()=>{ const t=document.getElementById('fin-aw')?.value||''; const c=cfg(); put('config','main',{...c, finaleAwards:t}); toast('انحفظت المراكز 🏆','ok'); },
   'finmsg-save': ()=>{ const t=document.getElementById('fin-msg')?.value||''; const c=cfg(); put('config','main',{...c, finaleMsg:t}); toast('انحفظت رسالتك ✍️','ok'); },
   'finale-card': ()=>{ const c=cfg(); put('config','main',{...c, finaleCard:!c.finaleCard}); toast(c.finaleCard?'انخفت بطاقة أثري':'ظهرت بطاقة أثري لكل المتطوعين ✨','ok'); },
   'viol-all': ()=>{ UI.violAll=!UI.violAll; scheduleRender(); },
