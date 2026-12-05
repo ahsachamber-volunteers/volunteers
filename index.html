@@ -1639,7 +1639,7 @@ async function claimAuto(){ if(now()-AUTO_CLAIM_AT<45000) return; AUTO_CLAIM_AT=
   try{ AUTO_HELD=await DB.runTransaction(async tx=>{ const ref=DB.doc('config/main'); const sn=await tx.get(ref); const L=sn.data()?.autoLease; const pri=isFull()?2:1; const t=Date.now();
     if(!L || t-L.at>150000 || L.id===AUTO_ID || (pri>(L.pri||1) && t-L.at>60000)){ tx.update(ref,{autoLease:{id:AUTO_ID, at:t, pri, by:myStaff()?.name||'المشرفة'}}); return true; } return false; });
   }catch(e){ AUTO_HELD=false; } if(AUTO_HELD) scheduleRender(); }
-setInterval(()=>{ try{ if(S.ready && S.config && autoRole()){ canAuto(); autoCloseOld(); ensureLeaders(); } }catch(e){ console.warn(e); } }, 30000);
+setInterval(()=>{ try{ if(S.ready && S.config && !cfg().closed && autoRole()){ canAuto(); autoCloseOld(); ensureLeaders(); } }catch(e){ console.warn(e); } }, 30000);
 function autoCloseOld(){
   if(!canAuto() || !dataReady() || now()-AUTO_OUT_AT<60000) return; AUTO_OUT_AT=now();
   const today=dayStart(); let n=0;
@@ -2670,12 +2670,12 @@ function wordPortal(vid){ if(!cfg().wordOn) return ''; const mine=finaleWords()[
   return `<section class="card" style="border-color:#e6b450"><div class="card-h"><h3>💬 كلمتك لليلة الأثر</h3></div><form class="card-b stack" style="gap:8px" data-form="word"><div class="small">في جملة وحدة من قلبك: <b>وش تعلمت أو وش ما راح تنساه من أصالة الشرق؟</b> 🤍<br><span class="muted tiny">كلمتك بتطلع تحت صورتك في عرض الختام</span></div><textarea class="input" name="text" required maxlength="140" placeholder="اكتب كلمتك…" style="min-height:64px" data-sticky>${esc(mine||'')}</textarea><button class="btn primary">${mine?'تحديث كلمتي':'إرسال كلمتي'} ✨</button>${mine?'<div class="tiny" style="color:var(--ok)">✓ وصلت كلمتك، شكراً لك 🤍</div>':''}</form></section>`; }
 /* بطاقة أثري في صفحة المتطوع */
 const finaleCardOn = () => !!cfg().finaleCard;
-function impactCard(vid){
-  if(!finaleCardOn()) return ''; const v=S.volunteers[vid]; if(!v) return ''; const g=gami(vid); const h=Math.round(workedMs(vid)/3600000); const ph=profOf(vid)?.photo||''; const zc=zColor(v.zone);
+function impactCard(vid, force){
+  if(!finaleCardOn() && !force) return ''; const v=S.volunteers[vid]; if(!v) return ''; const g=gami(vid); const h=Math.round(workedMs(vid)/3600000); const ph=profOf(vid)?.photo||''; const zc=zColor(v.zone);
   const days=new Set((idx().byV[vid]||[]).filter(l=>l.type==='in').map(l=>dayKey(l.at))).size;
   const top=(g.br||[]).filter(b=>b.n>0 && !/حضور|ساعات/.test(b.t)).sort((a,b)=>b.n-a.n)[0];
-  const st=stickersOf(g,false); const logo=logoUrl();
-  return `<section class="imp-card" style="--zc:${zc}"><div class="imp-top">${logo?`<img src="${esc(logo)}" alt="">`:''}<span>${esc(cfg().eventName||'')}</span></div><div class="imp-day">🤍 اليوم العالمي للتطوع · ٥ ديسمبر</div>
+  const st=stickersOf(g,false); const logo=FIN_LOGO;
+  return `<section class="imp-card" style="--zc:${zc}"><div class="imp-top">${logo?`<img src="${esc(logo)}" alt="" style="height:46px;width:auto;max-width:70%">`:`<span>${esc(cfg().eventName||'')}</span>`}</div><div class="imp-day">🤍 اليوم العالمي للتطوع · ٥ ديسمبر</div>
     <div class="imp-ph">${ph?`<img src="${esc(ph)}" alt="">`:`<b>${esc(initials(v.name))}</b>`}</div><div class="imp-nm">${esc(v.name)}</div><div class="imp-zn">فريق ${esc(zName(v.zone))} · <b>${esc(g.level?.t||'')}</b></div>
     <div class="imp-n"><div><b>${h}</b><span>ساعة عطاء</span></div><div><b>${days}</b><span>أيام</span></div><div><b>${g.p}</b><span>نقطة</span></div></div>
     ${top?`<div class="imp-best">⭐ أبرز إنجاز: <b>${esc(top.t.replace(/^مكافأة: /,''))}</b></div>`:''}
@@ -3396,6 +3396,10 @@ function settingsView(){
   const c=cfg();
   const mc=c.meal||{}; const ac=c.allowance||{}; const bc=c.brand||{};
   return `<h2>الإعدادات</h2>
+  ${isFull()?`<section class="card" style="border-color:${c.closed?'var(--crit)':'var(--line)'}"><div class="card-h"><h2>${c.closed?'🔒 الفعالية منتهية':'🔓 حالة الفعالية'}</h2></div><div class="card-b stack" style="gap:10px">
+    <div class="small muted">${c.closed?'المتطوعين يشوفون صفحة شكر وبطاقة أثري بس، والتسجيل والتلقائيات متوقفة. أنتِ والمشرفات تشوفون كل البيانات والتقارير عادي.':'لما تنتهي الفعالية اضغطي إنهاء: المتطوعين يشوفون صفحة شكر وبطاقة أثري بس، ويتوقف التسجيل وكل التلقائيات (الانصراف، الصلاة، الخصومات). البيانات تبقى كاملة.'}</div>
+    <button class="btn ${c.closed?'ok':''}" data-act="event-close" style="${c.closed?'':'border-color:var(--crit);color:var(--crit)'}">${c.closed?'🔓 إعادة فتح الفعالية':'🔒 إنهاء الفعالية'}</button>
+  </div></section>`:''}
   <section class="card"><div class="card-h"><h2>${ic('star')} الهوية البصرية</h2></div><div class="card-b stack" style="gap:16px">
     <div class="brand-prev">${brandMark()}<div class="grow"><b>${esc(c.eventName||'')}</b><div class="tiny muted">معاينة: هكذا يظهر الشعار واللون في المنصة</div></div><button class="btn sm primary">زر تجريبي</button></div>
     <div class="field"><label for="logo-file">شعار الفعالية أو الجهة</label>
@@ -3590,9 +3594,20 @@ function kioskDo(status){
 }
 
 /* ---------- بوابة المتطوع ---------- */
+function closedPortal(vid){ const v=S.volunteers[vid]; const c=cfg();
+  return `<div class="portal"><div class="stack" style="gap:14px;padding:18px 0">
+    <section class="card" style="text-align:center;border-color:#e6b450"><div class="card-b stack" style="gap:10px;align-items:center;padding:26px 18px">
+      ${logoSm()}
+      <h2 style="margin:6px 0 0">انتهت ${esc(c.eventName||'الفعالية')} 🤍</h2>
+      <div class="muted" style="line-height:1.9">شكراً ${v?esc(firstName(v.name)):''} على كل لحظة عطاء.<br>أثرك باقي، ونشوفك في الفعاليات الجاية بإذن الله ✨</div>
+    </div></section>
+    ${impactCard(vid, true)}
+    <button class="btn ghost block" data-act="logout">${ic('logout')} خروج</button>
+  </div></div>`; }
 function portalView(vid){
   if(emActive()) return emergencyScreen(vid);
   if(!profReady()) return `<div class="portal"><div class="empty">جارٍ التحميل…</div></div>`;
+  if(cfg().closed) return closedPortal(vid);
   if((!profOf(vid) && !RULES_MISS.has('profiles')) || UI.profEdit) return profileForm(vid, !!profOf(vid));
   const v={...S.volunteers[vid], id:vid}; const c=cfg(); const z=zoneById(v.zone); const S0=STATUS[v.status];
   const msgs=Object.values(S.msgs).filter(m=>m.target==='all'||m.target===v.zone).sort((a,b)=>b.at-a.at).slice(0,6);
@@ -4310,6 +4325,7 @@ const ACT = {
   'idea-done': el=>{ const a=S.alerts[el.dataset.id]; if(a) put('alerts',el.dataset.id,{...a,resolved:true,resolvedAt:now(),resolvedBy:myStaff()?.name||'المشرفة'}); },
   'idea-pts': el=>{ const id=el.dataset.id; openModal(`<div class="modal-h"><h2>⭐ نقاط للملاحظة</h2><button class="btn ghost sm" data-act="close-modal" aria-label="إغلاق">${ic('x')}</button></div><form data-form="ideapts" data-id="${esc(id)}"><div class="modal-b"><div class="row" style="gap:8px">${[10,15,20,30].map(n=>`<label class="row small"><input type="radio" name="pts" value="${n}" ${n===15?'checked':''}> ${n}</label>`).join('')}</div></div><div class="modal-f"><button class="btn primary">${ic('gift')} أعطه النقاط</button></div></form>`); },
   'finale-play': ()=>{ finalePlay(); },
+  'event-close': ()=>{ const c=cfg(); if(!c.closed && !confirm('متأكدة تنهين الفعالية؟ المتطوعين بيشوفون صفحة الشكر بس.')) return; put('config','main',{...c, closed:!c.closed, closedAt:c.closed?null:now()}); toast(c.closed?'انفتحت الفعالية من جديد 🔓':'انتهت الفعالية 🔒 والبيانات محفوظة','ok'); },
   'finale-export': ()=>{ finaleExport(); },
   'word-toggle': ()=>{ const c=cfg(); put('config','main',{...c, wordOn:!c.wordOn}); toast(c.wordOn?'انخفى طلب الكلمة':'ظهر طلب "كلمتك" لكل المتطوعين 💬','ok'); },
   'finaw-auto': ()=>{ const el=document.getElementById('fin-aw'); if(!el) return; const A=finaleAutoAwards(); if(!A.length){ toast('ما فيه بيانات كافية للحين','bad'); return; } el.value=A.map(a=>`${a.t.replace(/^\S+\s/,'')} - ${a.v.name}`).join('\n'); toast('تعبّت ✨ راجعيها وعدّلي اللي تبين، بعدين اضغطي حفظ','ok'); },
@@ -4654,7 +4670,7 @@ function volListeners(onErrFor){
         UNSUBS.push(DB.collection('logs').where('v','==',id).onSnapshot(sn=>{ const oo={}; sn.docs.forEach(d=>{ oo[d.id]=d.data(); }); S.logs=oo; invalidate(); scheduleRender(); }, onErrFor('logs')));
       }
       if(z!==VZ.zid){ try{ VZ.zun&&VZ.zun(); }catch{} VZ.zid=z; VZ.zone={};
-        if(z){ const un=DB.collection('volunteers').where('zone','==',z).onSnapshot(sn=>{ const oo={}; sn.docs.forEach(d=>{ oo[d.id]=d.data(); }); VZ.zone=oo; merge(); }, onErrFor('vzone')); VZ.zun=un; UNSUBS.push(un); }
+        if(z && !cfg().closed){ const un=DB.collection('volunteers').where('zone','==',z).onSnapshot(sn=>{ const oo={}; sn.docs.forEach(d=>{ oo[d.id]=d.data(); }); VZ.zone=oo; merge(); }, onErrFor('vzone')); VZ.zun=un; UNSUBS.push(un); }
       }
     }
     merge(); }, onErrFor('volunteers')));
