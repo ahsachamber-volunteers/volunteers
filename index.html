@@ -2442,7 +2442,7 @@ const FIN_CSS=`#finOv{position:fixed;inset:0;z-index:9999;background:#0d0306;col
 #finOv .dayk{font-family:"Readex Pro";font-size:clamp(22px,3.4vw,44px);margin-bottom:3vh}
 #finOv .fsw{display:flex;flex-wrap:wrap;justify-content:center;gap:1.4vw;width:min(1100px,92vw)}
 #finOv .fsw{align-items:flex-start}
-#finOv .fsw img{width:clamp(70px,9vw,130px);height:clamp(93px,12vw,173px);flex:none;object-fit:cover;border-radius:14px;border:2px solid rgba(230,180,80,.7);box-shadow:0 10px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(20px) rotate(var(--r));animation:finM .7s forwards}
+#finOv .fsw img{width:clamp(56px,7vw,100px);height:clamp(75px,9.3vw,133px);flex:none;object-fit:cover;border-radius:14px;border:2px solid rgba(230,180,80,.7);box-shadow:0 10px 30px rgba(0,0,0,.45);opacity:0;transform:translateY(20px) rotate(var(--r));animation:finM .7s forwards}
 #finOv .word{font-family:"Readex Pro";font-size:clamp(18px,2.6vw,34px);max-width:72vw;line-height:1.6;opacity:0;animation:finUp 1s .8s forwards}
 #finOv .word:before{content:"“";color:#e6b450;font-size:1.6em;vertical-align:-.3em;margin-inline-end:.2em}
 #finOv .story{max-width:76vw;display:grid;gap:2.4vh;justify-items:center}
@@ -2479,7 +2479,7 @@ let FIN_SELF=null, FIN_SELF_P=null, FIN_GRP=null;
 function finaleSelfies(force){ if(FIN_SELF_P && !force) return FIN_SELF_P;
   FIN_SELF_P=(async()=>{ const days=finaleDays();
     const out=await Promise.all(days.map(async k=>{ let imgs=[];
-      if(DB){ for(let a=0;a<2 && !imgs.length;a++){ try{ const sn=await DB.collection('selfies').where('day','==',k).limit(14).get(); imgs=sn.docs.map(d=>d.data().img).filter(Boolean); }catch(e){ await new Promise(r=>setTimeout(r,800)); } } }
+      if(DB){ for(let a=0;a<2 && !imgs.length;a++){ try{ const sn=await DB.collection('selfies').where('day','==',k).limit(5).get(); imgs=sn.docs.map(d=>d.data().img).filter(Boolean); }catch(e){ await new Promise(r=>setTimeout(r,800)); } } }
       if(!imgs.length) imgs=Object.values(S.selfies||{}).filter(x=>x.day===k && x.img).map(x=>x.img).slice(0,14);
       return {k, imgs}; }));
     FIN_SELF=out; scheduleRender&&scheduleRender(); return out; })();
@@ -2515,11 +2515,13 @@ async function finalePlay(){
   if(!ok()) return;
   if(!ok()) return;
   /* رحلة الأيام: صور المتطوعين اللي حضروا كل يوم */
-  const SD0=await selP; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
+  const SD0=(await Promise.race([selP, W(5000).then(()=>FIN_SELF||[])]))||[]; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
   const byDay={}; Object.values(S.logs).filter(l=>l.type==='in').forEach(l=>{ const k=dayKey(l.at); (byDay[k]=byDay[k]||new Set()).add(l.v); });
   const SD=[...new Set([...Object.keys(byDay), ...SD0.map(x=>x.k)])].sort().map(k=>{ const ids=[...(byDay[k]||[])]; let imgs=ids.map(id=>profOf(id)?.photo).filter(Boolean); if(imgs.length<3){ const sf=(SD0.find(x=>x.k===k)?.imgs)||[]; imgs=imgs.concat(sf); } return {k, n:ids.length, imgs:imgs.sort(()=>Math.random()-.5).slice(0,16)}; }).filter(d=>d.n>0||d.imgs.length);
-  if(SD.length){ await scene(`<div class="h1" style="font-size:clamp(28px,5vw,70px)">رحلتنا… <span class="gold">يوم بيوم</span></div>`,2200);
-    for(let i=0;i<SD.length;i++){ const d=SD[i]; if(!ok()) return; await scene(`<div><div class="dayk gold">اليوم ${ord[i]||i+1} · ${esc(fmtKey(d.k))}</div>${d.imgs.length?`<div class="fsw">${d.imgs.map((im,j)=>`<img src="${esc(im)}" alt="" style="--r:${(Math.random()*8-4).toFixed(1)}deg;animation-delay:${(j*0.06).toFixed(2)}s" onerror="this.remove()">`).join('')}</div>`:''}${d.n?`<div style="margin-top:2.5vh;font-size:clamp(16px,2vw,26px);opacity:.85;position:static">${d.n.toLocaleString('ar-SA')} بطل حضروا هذا اليوم</div>`:''}</div>`,2500); } }
+  if(SD.length){ const pool=[...new Set([...allVols().map(v=>profOf(v.id)?.photo).filter(Boolean), ...SD.flatMap(d=>d.imgs)])].sort(()=>Math.random()-.5).slice(0,28);
+    const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1" style="font-size:clamp(28px,4.8vw,66px)">رحلتنا… <span class="gold">${SD.length.toLocaleString('ar-SA')} أيام</span></div><div class="dayk gold" style="margin:2vh 0 3vh;min-height:1.4em" id="finTick"></div>${pool.length?`<div class="fsw">${pool.map((im,j)=>`<img src="${esc(im)}" alt="" style="--r:${(Math.random()*8-4).toFixed(1)}deg;animation-delay:${(j*0.12).toFixed(2)}s" onerror="this.remove()">`).join('')}</div>`:''}</div>`; ov.appendChild(d); await W(60); d.classList.add('on');
+    const tk=d.querySelector('#finTick'); for(let i=0;i<SD.length;i++){ if(!ok()) return; tk.textContent=`اليوم ${ord[i]||i+1} · ${fmtKey(SD[i].k)}${SD[i].n?` · ${SD[i].n.toLocaleString('ar-SA')} بطل`:''}`; await W(Math.max(450, 5000/SD.length)); }
+    tk.textContent=`${SD.length.toLocaleString('ar-SA')} أيام… وكل يوم كنتم فيه أبطال 🤍`; await W(3000); d.classList.remove('on'); await W(1100); d.remove(); }
   if(!ok()) return;
   /* قصص حقيقية */
   const ST=finaleStories(V);
