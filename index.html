@@ -2529,99 +2529,142 @@ function finaleSelfies(force){ if(FIN_SELF_P && !force) return FIN_SELF_P;
     raw.forEach((d,i)=>{ for(const it of d.items){ if(out[i].imgs.length>=3) break; if(!out[i].imgs.includes(it.img)) out[i].imgs.push(it.img); } });
     FIN_SELF=out; scheduleRender&&scheduleRender(); return out; })();
   return FIN_SELF_P; }
-async function finalePlay(){
-  if(!finaleReady()){ toast('جاري تجهيز بيانات العرض… لحظات ⏳'); const t0=Date.now(); while(!finaleReady() && Date.now()-t0<90000) await new Promise(r=>setTimeout(r,500)); }
-  if(!finaleVols().length){ toast('ما وصلت بيانات المتطوعين للحين، حدّثي الصفحة وجرّبي بعد دقيقة','bad'); return; }
-  finaleClose(); const run=++FIN_RUN; const ok=()=>run===FIN_RUN; try{ localStorage.removeItem('finErr'); }catch{} FIN_STEP('البداية');
+async function finaleSnapshot(embed){
+  const toData=async src=>{ try{ const r=await fetch(src,{cache:'force-cache'}); if(!r.ok) return null; const b=await r.blob(); return await new Promise(res=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=()=>res(null); fr.readAsDataURL(b); }); }catch{ return null; } };
+  const tryImg=src=>new Promise(r=>{ const im=new Image(); im.onload=()=>r(src); im.onerror=()=>r(null); im.src=src; });
+  const V=finaleVols(); const words=finaleWords();
+  const hrs=Math.round(V.reduce((t,x)=>t+x.h,0)); const days=new Set(Object.values(S.logs).filter(l=>l.type==='in').map(l=>dayKey(l.at))).size;
+  const thx=Object.keys(S.thanks||{}).length; const helped=thx + Object.values(S.lost||{}).filter(x=>x.status==='found').length + Object.values(S.alerts||{}).filter(a=>a.resolved && !OPS_TYPES.includes(a.type)).length;
+  const D={ev:cfg().eventName||'الفعالية', logo:FIN_LOGO, days, stats:[[V.length,'متطوع ومتطوعة'],[hrs,'ساعة عطاء'],[days,'أيام'],[helped,'موقف ساعدتوا فيه']].filter(x=>x[0]>0)};
+  try{ const ZW=finaleZones()[0]; D.zone=ZW?{name:zName(ZW.z), zc:zColor(ZW.z), n:ZW.n, members:ZW.xs.map(x=>({ph:x.ph, ini:initials(x.v.name)}))}:null; }catch(e){ finLog('snap-zone',e); D.zone=null; }
+  try{ D.awards=finaleAwards().map(a=>{ const v=a.v; return {t:a.t, name:a.name, zc:v?zColor(v.zone):'#e6b450', zn:v?zName(v.zone):'', ph:v?(profOf(v.id)?.photo||''):'', p:a.p||0}; }); }catch(e){ finLog('snap-awards',e); D.awards=[]; }
+  try{ const SD0=(await Promise.race([finaleSelfies(!FIN_SELF), new Promise(r=>setTimeout(()=>r(FIN_SELF||[]),8000))]))||[]; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
+    const byDay={}; Object.values(S.logs).filter(l=>l.type==='in').forEach(l=>{ const k=dayKey(l.at); (byDay[k]=byDay[k]||new Set()).add(l.v); });
+    const ks=[...new Set([...Object.keys(byDay), ...SD0.map(x=>x.k)])].sort().filter(k=>(byDay[k]&&byDay[k].size)||(SD0.find(x=>x.k===k)?.imgs||[]).length);
+    const sf=SD0.flatMap(d=>d.imgs.slice(0,3)); const prof=allVols().map(v=>profOf(v.id)?.photo).filter(Boolean).sort(()=>Math.random()-.5);
+    D.journey={n:ks.length, ticks:ks.map((k,i)=>{ const n=byDay[k]?byDay[k].size:0; return `اليوم ${ord[i]||i+1} · ${fmtKey(k)}${n?` · ${n.toLocaleString('ar-SA')} بطل`:''}`; }), pool:[...new Set([...sf, ...prof])].slice(0,28)}; }catch(e){ finLog('snap-journey',e); D.journey={n:0,ticks:[],pool:[]}; }
+  try{ D.stories=finaleStories(V); }catch(e){ finLog('snap-stories',e); D.stories=[]; }
+  D.vols=V.map(x=>({name:x.v.name, zc:zColor(x.v.zone), zn:zName(x.v.zone), ph:x.ph, ini:initials(x.v.name), w:words[x.v.id]||''}));
+  D.msg=String(cfg().finaleMsg||'').trim(); D.staffT=FIN_STAFF_T; D.staff=FIN_STAFF;
+  { const byZ={}; V.forEach(x=>{ const z=zName(x.v.zone); (byZ[z]=byZ[z]||[]).push(x.v.name); }); D.credits=Object.entries(byZ); }
+  const gl=(await Promise.all(['group.jpg','group2.jpg','group3.jpg'].map(f=>tryImg(f+'?'+dayKey())))).filter(Boolean);
+  D.groups=embed?(await Promise.all(gl.map(toData))).filter(Boolean):gl;
+  D.letterBg=D.groups[0]||(V.find(x=>x.ph)||{}).ph||'';
+  D.music=embed?(await toData('finale.mp3?'+dayKey())):'finale.mp3?'+dayKey();
+  return D;
+}
+async function finaleRun(D){
+  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const STEP=n=>{ try{ (typeof FIN_STEP==='function')&&FIN_STEP(n); }catch{} }; const LOG=(n,e)=>{ try{ (typeof finLog==='function')?finLog(n,e):console.error(n,e); }catch{} };
+  finaleClose(); const run=++FIN_RUN; const ok=()=>run===FIN_RUN; try{ localStorage.removeItem('finErr'); }catch{} STEP('البداية');
   if(!document.getElementById('finCss')){ const st=document.createElement('style'); st.id='finCss'; st.textContent=FIN_CSS; document.head.appendChild(st); }
   const ov=document.createElement('div'); ov.id='finOv'; ov.innerHTML='<div class="bg"></div><div class="vig"></div><button class="x" onclick="finaleClose()">✕ إغلاق</button>'; document.body.appendChild(ov);
   try{ ov.requestFullscreen&&ov.requestFullscreen().catch(()=>{}); }catch{}
-  /* الموسيقى: ملف finale.mp3 في نفس مكان المنصة */
-  (async()=>{ try{ let src='finale.mp3?'+dayKey(); try{ const r=await fetch(src,{cache:'force-cache'}); if(r.ok){ src=URL.createObjectURL(await r.blob()); } }catch{} if(!ok()) return; const au=new Audio(src); au.preload='auto'; au.loop=true; au.volume=0; FIN_AUDIO=au; await au.play(); let v=0; const f=setInterval(()=>{ v=Math.min(.85,v+.05); au.volume=v; if(v>=.85) clearInterval(f); },200); }catch{} })();
+  (async()=>{ try{ if(!D.music) return; let src=D.music; if(!/^data:/.test(src)){ try{ const r=await fetch(src,{cache:'force-cache'}); if(r.ok) src=URL.createObjectURL(await r.blob()); }catch{} } if(!ok()) return; const au=new Audio(src); au.preload='auto'; au.loop=true; au.volume=0; FIN_AUDIO=au; await au.play(); let v=0; const f=setInterval(()=>{ v=Math.min(.85,v+.05); au.volume=v; if(v>=.85) clearInterval(f); },200); }catch{} })();
   for(let i=0;i<34;i++){ const b=document.createElement('i'); b.className='bokeh'; const z=6+Math.random()*26; b.style.cssText=`width:${z}px;height:${z}px;left:${Math.random()*100}vw;animation-duration:${10+Math.random()*16}s!important;animation-delay:${-Math.random()*20}s!important;opacity:${.15+Math.random()*.5}`; ov.insertBefore(b, ov.children[1]); }
   const W=ms=>new Promise(r=>setTimeout(r,ms));
   const scene=async(html,ms)=>{ if(!ok()) return; const d=document.createElement('div'); d.className='sc'; d.innerHTML=html; ov.appendChild(d); await W(60); d.classList.add('on'); await W(ms); d.classList.remove('on'); await W(1100); d.remove(); };
-  const V=finaleVols(); const hrs=Math.round(V.reduce((t,x)=>t+x.h,0)); const days=new Set(Object.values(S.logs).filter(l=>l.type==='in').map(l=>dayKey(l.at))).size;
-  const thx=Object.keys(S.thanks||{}).length; const helped=thx + Object.values(S.lost||{}).filter(x=>x.status==='found').length + Object.values(S.alerts||{}).filter(a=>a.resolved && !OPS_TYPES.includes(a.type)).length;
-  const logo=FIN_LOGO; const ev=esc(cfg().eventName||'الفعالية'); const words=finaleWords(); const selP=finaleSelfies(!FIN_SELF);
+  const ring=(ph,ini,zc,cls)=>`<div class="ring ${cls||''}" style="--zc:${zc}"><div class="in">${ph?`<img src="${esc(ph)}" alt="">`:esc(ini)}</div></div>`;
+  const logo=D.logo; const ev=esc(D.ev);
   for(const n of ['٣','٢','١']) await scene(`<div class="cd gold">${n}</div>`,800);
-  await scene(`<div>${logo?`<img class="lg" src="${esc(logo)}" alt="">`:''}<div class="h1">شكراً <span class="gold">لأبطال</span><br>${ev}</div><div class="line"></div><div class="h2">${days>2?days+' أيام':'أيام'} من العطاء… وهذا أثركم</div></div>`,4200);
+  await scene(`<div>${logo?`<img class="lg" src="${esc(logo)}" alt="">`:''}<div class="h1">شكراً <span class="gold">لأبطال</span><br>${ev}</div><div class="line"></div><div class="h2">${D.days>2?D.days+' أيام':'أيام'} من العطاء… وهذا أثركم</div></div>`,4200);
   if(!ok()) return;
-  FIN_STEP('stats'); try{
-  { const stats=[[V.length,'متطوع ومتطوعة'],[hrs,'ساعة عطاء'],[days,'أيام'],[helped,'موقف ساعدتوا فيه']].filter(x=>x[0]>0);
-    const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1" style="font-size:clamp(26px,4.5vw,60px)">أثركم <span class="gold">بالأرقام</span></div><div class="st">${stats.map(x=>`<div><b class="gold" data-n="${x[0]}">٠</b><span>${x[1]}</span></div>`).join('')}</div></div>`; ov.appendChild(d); await W(60); d.classList.add('on');
+  STEP('stats'); try{
+    const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1" style="font-size:clamp(26px,4.5vw,60px)">أثركم <span class="gold">بالأرقام</span></div><div class="st">${D.stats.map(x=>`<div><b class="gold" data-n="${x[0]}">٠</b><span>${x[1]}</span></div>`).join('')}</div></div>`; ov.appendChild(d); await W(60); d.classList.add('on');
     for(const c of d.querySelectorAll('.st div')){ if(!ok()) return; c.classList.add('on'); const b=c.querySelector('b'); const to=+b.dataset.n; const t0=performance.now(); const f=t=>{ const p=Math.min(1,(t-t0)/1500); b.textContent=Math.round(to*(1-Math.pow(1-p,3))).toLocaleString('ar-SA'); if(p<1&&ok()) requestAnimationFrame(f); }; requestAnimationFrame(f); await W(1000); }
-    await W(3000); d.classList.remove('on'); await W(1100); d.remove(); }
-  }catch(e){ finLog('stats',e); }
-  FIN_STEP('awards'); try{
-  /* التتويج: المراكز */
-  const AW=finaleAwards();
-  const ZW=finaleZones()[0];
-  if(AW.length||ZW){ await scene(`<div class="h1" style="font-size:clamp(30px,5.5vw,76px)">ليلة <span class="gold">التتويج</span> 🏆</div>`,2400);
-    if(ZW && ok()){ const zc=zColor(ZW.z); await scene(`<div class="h1 gold" style="font-size:clamp(30px,5vw,70px)">🏁 الفريق البطل</div>`,1800);
-      await scene(`<div><div class="dayk gold">🏁 الفريق البطل في أصالة الشرق</div><div class="h1" style="font-size:clamp(40px,8vw,110px);color:${zc};text-shadow:0 0 40px ${zc}">فريق ${esc(zName(ZW.z))}</div><div class="mos">${ZW.xs.map((x,i)=>`<span style="background:${zc};animation-delay:${(i*0.08).toFixed(2)}s!important">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</span>`).join('')}</div><div class="h2" style="margin-top:2vh;position:static">${ZW.n.toLocaleString('ar-SA')} أبطال · الأعلى بمعدل النقاط</div></div>`,5500); }
-    for(const a of AW){ if(!ok()) return; await scene(`<div class="h1 gold" style="font-size:clamp(30px,5vw,70px)">${esc(a.t)}</div>`,1800);
-      const v=a.v; const zc=v?zColor(v.zone):'#e6b450'; const ph=v?profOf(v.id)?.photo:'';
-      await scene(`<div class="pv"><div class="dayk gold" style="margin-bottom:2vh">${esc(a.t)}</div><div class="ring" style="--zc:${zc}"><div class="in">${ph?`<img src="${esc(ph)}" alt="">`:esc(initials(a.name))}</div></div><div class="nm gold">${esc(a.name)}</div>${v?`<div class="zn" style="--zc:${zc}"><i></i>فريق ${esc(zName(v.zone))}</div>`:''}${a.p?`<div class="ql num">${a.p.toLocaleString('ar-SA')} نقطة</div>`:''}</div>`,4600); } }
+    await W(3000); d.classList.remove('on'); await W(1100); d.remove();
+  }catch(e){ LOG('stats',e); }
   if(!ok()) return;
+  STEP('awards'); try{
+    const ZW=D.zone;
+    if(D.awards.length||ZW){ await scene(`<div class="h1" style="font-size:clamp(30px,5.5vw,76px)">ليلة <span class="gold">التتويج</span> 🏆</div>`,2400);
+      if(ZW && ok()){ const zc=ZW.zc; await scene(`<div class="h1 gold" style="font-size:clamp(30px,5vw,70px)">🏁 الفريق البطل</div>`,1800);
+        await scene(`<div><div class="dayk gold">🏁 الفريق البطل في أصالة الشرق</div><div class="h1" style="font-size:clamp(40px,8vw,110px);color:${zc};text-shadow:0 0 40px ${zc}">فريق ${esc(ZW.name)}</div><div class="mos">${ZW.members.map((x,i)=>`<span style="background:${zc};animation-delay:${(i*0.08).toFixed(2)}s!important">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(x.ini)}</span>`).join('')}</div><div class="h2" style="margin-top:2vh;position:static">${ZW.n.toLocaleString('ar-SA')} أبطال · الأعلى بمعدل النقاط</div></div>`,5500); }
+      for(const a of D.awards){ if(!ok()) return; await scene(`<div class="h1 gold" style="font-size:clamp(30px,5vw,70px)">${esc(a.t)}</div>`,1800);
+        await scene(`<div class="pv"><div class="dayk gold" style="margin-bottom:2vh">${esc(a.t)}</div>${ring(a.ph,(a.name||'؟').trim()[0],a.zc)}<div class="nm gold">${esc(a.name)}</div>${a.zn?`<div class="zn" style="--zc:${a.zc}"><i></i>فريق ${esc(a.zn)}</div>`:''}${a.p?`<div class="ql num">${a.p.toLocaleString('ar-SA')} نقطة</div>`:''}</div>`,4600); } }
+  }catch(e){ LOG('awards',e); }
   if(!ok()) return;
-  }catch(e){ finLog('awards',e); }
-  FIN_STEP('journey'); try{
-  /* رحلة الأيام: صور المتطوعين اللي حضروا كل يوم */
-  const SD0=(await Promise.race([selP, W(8000).then(()=>FIN_SELF||[])]))||[]; const ord=['الأول','الثاني','الثالث','الرابع','الخامس','السادس','السابع','الثامن','التاسع','العاشر','الحادي عشر','الثاني عشر'];
-  const byDay={}; Object.values(S.logs).filter(l=>l.type==='in').forEach(l=>{ const k=dayKey(l.at); (byDay[k]=byDay[k]||new Set()).add(l.v); });
-  const SD=[...new Set([...Object.keys(byDay), ...SD0.map(x=>x.k)])].sort().map(k=>{ const ids=[...(byDay[k]||[])]; let imgs=ids.map(id=>profOf(id)?.photo).filter(Boolean); if(imgs.length<3){ const sf=(SD0.find(x=>x.k===k)?.imgs)||[]; imgs=imgs.concat(sf); } return {k, n:ids.length, imgs:imgs.sort(()=>Math.random()-.5).slice(0,16)}; }).filter(d=>d.n>0||d.imgs.length);
-  if(SD.length){ const sf=SD0.flatMap(d=>d.imgs.slice(0,3)); const prof=allVols().map(v=>profOf(v.id)?.photo).filter(Boolean).sort(()=>Math.random()-.5); const pool=[...new Set([...sf, ...prof])].slice(0,28);
-    const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1" style="font-size:clamp(28px,4.8vw,66px)">رحلتنا… <span class="gold">${SD.length.toLocaleString('ar-SA')} أيام</span></div><div class="dayk gold" style="margin:2vh 0 3vh;min-height:1.4em" id="finTick"></div>${pool.length?`<div class="fsw">${pool.map((im,j)=>`<img src="${esc(im)}" alt="" style="--r:${(Math.random()*8-4).toFixed(1)}deg;animation-delay:${(j*0.12).toFixed(2)}s!important" onerror="this.remove()">`).join('')}</div>`:''}</div>`; ov.appendChild(d); await W(60); d.classList.add('on');
-    const tk=d.querySelector('#finTick'); for(let i=0;i<SD.length;i++){ if(!ok()) return; tk.textContent=`اليوم ${ord[i]||i+1} · ${fmtKey(SD[i].k)}${SD[i].n?` · ${SD[i].n.toLocaleString('ar-SA')} بطل`:''}`; await W(Math.max(450, 5000/SD.length)); }
-    tk.textContent=`${SD.length.toLocaleString('ar-SA')} أيام… وكل يوم كنتم فيه أبطال 🤍`; await W(3000); d.classList.remove('on'); await W(1100); d.remove(); }
+  STEP('journey'); try{
+    const J=D.journey;
+    if(J.n){ const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1" style="font-size:clamp(28px,4.8vw,66px)">رحلتنا… <span class="gold">${J.n.toLocaleString('ar-SA')} أيام</span></div><div class="dayk gold" style="margin:2vh 0 3vh;min-height:1.4em" id="finTick"></div>${J.pool.length?`<div class="fsw">${J.pool.map((im,j)=>`<img src="${esc(im)}" alt="" style="--r:${(Math.random()*8-4).toFixed(1)}deg;animation-delay:${(j*0.12).toFixed(2)}s!important" onerror="this.remove()">`).join('')}</div>`:''}</div>`; ov.appendChild(d); await W(60); d.classList.add('on');
+      const tk=d.querySelector('#finTick'); for(const t of J.ticks){ if(!ok()) return; tk.textContent=t; await W(Math.max(450, 5000/J.ticks.length)); }
+      tk.textContent=`${J.n.toLocaleString('ar-SA')} أيام… وكل يوم كنتم فيه أبطال 🤍`; await W(3000); d.classList.remove('on'); await W(1100); d.remove(); }
+  }catch(e){ LOG('journey',e); }
   if(!ok()) return;
-  }catch(e){ finLog('journey',e); }
-  FIN_STEP('stories'); try{
-  /* قصص حقيقية */
-  const ST=finaleStories(V);
-  if(ST.length){ await scene(`<div class="h1" style="font-size:clamp(28px,5vw,70px)">لحظات <span class="gold">ما تنتسى</span></div>`,2200);
-    for(const x of ST){ if(!ok()) return; await scene(`<div class="story"><div class="k">${esc(x.k)}</div><div class="t">${esc(x.t)}</div></div>`,4200); } }
-  }catch(e){ finLog('stories',e); }
+  STEP('stories'); try{
+    if(D.stories.length){ await scene(`<div class="h1" style="font-size:clamp(28px,5vw,70px)">لحظات <span class="gold">ما تنتسى</span></div>`,2200);
+      for(const x of D.stories){ if(!ok()) return; await scene(`<div class="story"><div class="k">${esc(x.k)}</div><div class="t">${esc(x.t)}</div></div>`,4200); } }
+  }catch(e){ LOG('stories',e); }
+  if(!ok()) return;
   await scene(`<div><div class="h1" style="font-size:clamp(28px,5vw,70px)">وهذولا <span class="gold">أبطالنا</span> 🤍</div></div>`,2600);
-  FIN_STEP('vols'); try{
-  for(let gi=0; gi<V.length; gi+=5){ if(!ok()) return; const G=V.slice(gi,gi+5); const anyW=G.some(x=>words[x.v.id]); FIN_STEP('vols '+(gi/5+1)+'/'+Math.ceil(V.length/5)); let H=''; try{ H=`<div class="grp5">${G.map((x,k)=>{ const zc=zColor(x.v.zone); const w=words[x.v.id]; return `<div class="g5" style="animation-delay:${(k*0.25).toFixed(2)}s!important"><div class="ring sm" style="--zc:${zc}"><div class="in">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</div></div><div class="g5n gold">${esc(x.v.name)}</div><div class="zn" style="--zc:${zc}"><i></i>${esc(zName(x.v.zone))}</div>${w?`<div class="g5w">“${esc(w)}”</div>`:''}</div>`; }).join('')}</div>`; }catch(e){ finLog('vol-group',e); H=`<div class="grp5">${G.map(x=>`<div class="g5"><div class="g5n gold">${esc(x.v.name||'')}</div></div>`).join('')}</div>`; } await scene(H, anyW?7500:6000); }
+  STEP('vols'); try{
+    for(let gi=0; gi<D.vols.length; gi+=5){ if(!ok()) return; const G=D.vols.slice(gi,gi+5); STEP('vols '+(gi/5+1)+'/'+Math.ceil(D.vols.length/5)); let H='';
+      try{ H=`<div class="grp5">${G.map((x,k)=>`<div class="g5" style="animation-delay:${(k*0.25).toFixed(2)}s!important">${ring(x.ph,x.ini,x.zc,'sm')}<div class="g5n gold">${esc(x.name)}</div><div class="zn" style="--zc:${x.zc}"><i></i>${esc(x.zn)}</div>${x.w?`<div class="g5w">“${esc(x.w)}”</div>`:''}</div>`).join('')}</div>`; }catch(e){ LOG('vol-group',e); H=`<div class="grp5">${G.map(x=>`<div class="g5"><div class="g5n gold">${esc(x.name||'')}</div></div>`).join('')}</div>`; }
+      await scene(H, G.some(x=>x.w)?7500:6000); }
+  }catch(e){ LOG('vols',e); }
   if(!ok()) return;
-  }catch(e){ finLog('vols',e); }
-  FIN_STEP('letter'); try{
-  /* رسالة منك تنكتب حرف حرف */
-  const msg=String(cfg().finaleMsg||'').trim();
-  if(msg){ const LN=msg.split('\n'); const bgImg=(V.find(x=>x.ph)||{}).ph; const gp=await new Promise(r=>{ const im=new Image(); im.onload=()=>r('group.jpg?'+dayKey()); im.onerror=()=>r(bgImg||''); im.src='group.jpg?'+dayKey(); });
-    const d=document.createElement('div'); d.className='sc'; d.innerHTML=`${gp?`<div class="lbg" style="background-image:url('${gp}')"></div>`:''}<div class="letter"></div>`; ov.appendChild(d); await W(60); d.classList.add('on');
-    const LT=d.querySelector('.letter'); { const L=msg.length; const lines=LN.length; const fs=Math.max(16, Math.min(42, Math.sqrt((Math.min(860,innerWidth*0.86)-innerWidth*0.08)*(innerHeight*0.62)/((L+lines*24)*1.3)))); LT.style.fontSize=fs+'px'; }
-    const per=Math.max(28,Math.min(75,24000/msg.length)); await W(900);
-    for(let li=0; li<LN.length; li++){ if(!ok()) return; const line=document.createElement('div'); line.className='ll'+(li===0?' first gold':'')+(li===LN.length-1&&LN.length>2&&LN[li].length<30?' sign gold':''); LT.appendChild(line);
-      const words=LN[li].split(/(\s+)/);
-      for(const w of words){ if(!ok()) return; if(!w.trim()){ line.appendChild(document.createTextNode(w)); continue; } const sp=document.createElement('span'); sp.className='lw'; line.appendChild(sp); const tn=document.createTextNode(''); sp.appendChild(tn);
-        for(const ch of w){ tn.data+=ch; await W(per); }
-        if(/[…\.،!؟]$/.test(w)) await W(per*6); }
-      await W(li===0?1200:650); }
-    LT.classList.add('done'); await W(5500); d.classList.remove('on'); await W(1100); d.remove(); }
+  STEP('letter'); try{
+    const msg=D.msg;
+    if(msg){ const LN=msg.split('\n'); const gp=D.letterBg;
+      const d=document.createElement('div'); d.className='sc'; d.innerHTML=`${gp?`<div class="lbg" style="background-image:url('${gp}')"></div>`:''}<div class="letter"></div>`; ov.appendChild(d); await W(60); d.classList.add('on');
+      const LT=d.querySelector('.letter'); { const L=msg.length; const lines=LN.length; const fs=Math.max(16, Math.min(42, Math.sqrt((Math.min(860,innerWidth*0.86)-innerWidth*0.08)*(innerHeight*0.62)/((L+lines*24)*1.3)))); LT.style.fontSize=fs+'px'; }
+      const per=Math.max(28,Math.min(75,24000/msg.length)); await W(900);
+      for(let li=0; li<LN.length; li++){ if(!ok()) return; const line=document.createElement('div'); line.className='ll'+(li===0?' first gold':'')+(li===LN.length-1&&LN.length>2&&LN[li].length<30?' sign gold':''); LT.appendChild(line);
+        const ws=LN[li].split(/(\s+)/);
+        for(const w of ws){ if(!ok()) return; if(!w.trim()){ line.appendChild(document.createTextNode(w)); continue; } const sp=document.createElement('span'); sp.className='lw'; line.appendChild(sp); const tn=document.createTextNode(''); sp.appendChild(tn);
+          for(const ch of w){ tn.data+=ch; await W(per); }
+          if(/[…\.،!؟]$/.test(w)) await W(per*6); }
+        await W(li===0?1200:650); }
+      LT.classList.add('done'); await W(5500); d.classList.remove('on'); await W(1100); d.remove(); }
+  }catch(e){ LOG('letter',e); }
   if(!ok()) return;
-  }catch(e){ finLog('letter',e); }
-  FIN_STEP('staff'); try{
+  STEP('staff'); try{
     await scene(`<div class="h1" style="font-size:clamp(30px,6vw,72px);line-height:1.5">وخلف كل بطل…<br><span class="gold">مشرفة آمنت فيه</span> 💐</div>`,3400);
-    for(const [n,t,l] of FIN_STAFF_T){ if(!ok()) return; await scene(`<div class="pv"><div class="ring sm" style="--zc:#e6b450"><div class="in" style="font-size:clamp(40px,9vw,90px)">${esc(initials(n))}</div></div><div class="nm gold">${esc(n)}</div><div class="zn" style="--zc:#e6b450"><i></i>${esc(t)}</div>${l?`<div class="ql" style="max-width:80vw;line-height:1.7;margin-top:2vh">${esc(l)}</div>`:''}</div>`,6500); }
+    for(const [n,t,l] of D.staffT){ if(!ok()) return; await scene(`<div class="pv"><div class="ring sm" style="--zc:#e6b450"><div class="in" style="font-size:clamp(40px,9vw,90px)">${esc((n||'؟').trim()[0])}</div></div><div class="nm gold">${esc(n)}</div><div class="zn" style="--zc:#e6b450"><i></i>${esc(t)}</div>${l?`<div class="ql" style="max-width:80vw;line-height:1.7;margin-top:2vh">${esc(l)}</div>`:''}</div>`,6500); }
     await scene(`<div class="h1" style="font-size:clamp(28px,5.5vw,66px)">شكراً لأنكم كنتم <span class="gold">السند</span> 🤍</div>`,3200);
-  }catch(e){ finLog('staff',e); }
-  FIN_STEP('credits'); try{
-  /* أسماء الأبطال مثل نهاية الأفلام */
-  { const byZ={}; V.forEach(x=>{ (byZ[x.v.zone]=byZ[x.v.zone]||[]).push(x.v.name); }); const secs=Math.max(18, V.length*0.9+8);
-    const d=document.createElement('div'); d.className='sc on'; d.style.transition='none'; d.innerHTML=`<div class="credits"><div class="roll" style="animation-duration:${secs}s!important"><div class="hd gold">أبطال هذه الحكاية</div><div class="zt">المشرفات</div>${FIN_STAFF.map(n=>`<div class="n">${esc(n)}</div>`).join('')}<div style="height:4vh"></div>${Object.entries(byZ).map(([z,ns])=>`<div class="zt">فريق ${esc(zName(z))}</div>${ns.map(n=>`<div class="n">${esc(n)}</div>`).join('')}`).join('')}</div></div>`; ov.appendChild(d); await W(secs*1000); d.remove(); }
+  }catch(e){ LOG('staff',e); }
   if(!ok()) return;
-  }catch(e){ finLog('credits',e); }
-  FIN_STEP('closing'); try{
-  /* الصورة الجماعية (group.jpg) والختام */
-  const tryImg=src=>new Promise(r=>{ const im=new Image(); im.onload=()=>r(src); im.onerror=()=>r(null); im.src=src; });
-  const grps=(await Promise.all(['group.jpg','group2.jpg','group3.jpg'].map(f=>tryImg(f+'?'+dayKey())))).filter(Boolean); const grpOk=grps.length>0;
-  for(const g of grps){ if(!ok()) return; await scene(`<img class="grp" src="${g}" alt="" style="max-height:80vh;max-width:92vw">`,5200); }
-  { const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1">كل عام وأنتم <span class="gold">أبطال</span> 🤍</div><div class="h2">اليوم العالمي للتطوع · ٥ ديسمبر</div>${grpOk?`<div class="grpw">${grps.map(g=>`<img class="grp" src="${g}" alt="">`).join('')}</div>`:`<div class="mos">${V.map((x,i)=>`<span style="background:${zColor(x.v.zone)};animation-delay:${(i*0.09).toFixed(2)}s!important">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(initials(x.v.name))}</span>`).join('')}</div>`}<div class="h2" style="margin-top:3vh">${logo?`<img src="${esc(logo)}" alt="" style="width:min(420px,60vw);display:block;margin:0 auto">`:ev}</div></div>`; ov.appendChild(d); await W(60); d.classList.add('on'); }
-  FIN_STEP('النهاية ✓'); }catch(e){ finLog('closing',e); }
+  STEP('credits'); try{
+    const secs=Math.max(18, D.vols.length*0.9+8);
+    const d=document.createElement('div'); d.className='sc on'; d.style.transition='none'; d.innerHTML=`<div class="credits"><div class="roll" style="animation-duration:${secs}s!important"><div class="hd gold">أبطال هذه الحكاية</div><div class="zt">المشرفات</div>${D.staff.map(n=>`<div class="n">${esc(n)}</div>`).join('')}<div style="height:4vh"></div>${D.credits.map(([z,ns])=>`<div class="zt">فريق ${esc(z)}</div>${ns.map(n=>`<div class="n">${esc(n)}</div>`).join('')}`).join('')}</div></div>`; ov.appendChild(d); await W(secs*1000); d.remove();
+  }catch(e){ LOG('credits',e); }
+  if(!ok()) return;
+  STEP('closing'); try{
+    const grps=D.groups||[];
+    for(const g of grps){ if(!ok()) return; await scene(`<img class="grp" src="${g}" alt="" style="max-height:80vh;max-width:92vw">`,5200); }
+    const d=document.createElement('div'); d.className='sc'; d.innerHTML=`<div><div class="h1">كل عام وأنتم <span class="gold">أبطال</span> 🤍</div><div class="h2">اليوم العالمي للتطوع · ٥ ديسمبر</div>${grps.length?`<div class="grpw">${grps.map(g=>`<img class="grp" src="${g}" alt="">`).join('')}</div>`:`<div class="mos">${D.vols.map((x,i)=>`<span style="background:${x.zc};animation-delay:${(i*0.09).toFixed(2)}s!important">${x.ph?`<img src="${esc(x.ph)}" alt="">`:esc(x.ini)}</span>`).join('')}</div>`}<div class="h2" style="margin-top:3vh">${logo?`<img src="${esc(logo)}" alt="" style="width:min(420px,60vw);display:block;margin:0 auto">`:ev}</div></div>`; ov.appendChild(d); await W(60); d.classList.add('on');
+    STEP('النهاية ✓');
+  }catch(e){ LOG('closing',e); }
+}
+async function finalePlay(){
+  if(!finaleReady()){ toast('جاري تجهيز بيانات العرض… لحظات ⏳'); const t0=Date.now(); while(!finaleReady() && Date.now()-t0<90000) await new Promise(r=>setTimeout(r,500)); }
+  if(!finaleVols().length){ toast('ما وصلت بيانات المتطوعين للحين، حدّثي الصفحة وجرّبي بعد دقيقة','bad'); return; }
+  toast('لحظات… نجهّز العرض 🎬'); const D=await finaleSnapshot(false); finaleRun(D);
+}
+async function finaleExport(){
+  if(!finaleReady() || !finaleVols().length){ toast('انتظري لين تكتمل البيانات (فحص قبل العرض) وجرّبي','bad'); return; }
+  toast('نجهّز نسخة بدون نت… لحظات ⏳ (لا تقفلين الصفحة)');
+  const D=await finaleSnapshot(true);
+  if(!D.music) toast('تنبيه: ما قدرت أضمّن الموسيقى، تأكدي إن finale.mp3 مرفوع','bad');
+  const J=x=>JSON.stringify(x).replace(/</g,'\\u003c');
+  const html=`<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ليلة الأثر · ${String(D.ev).replace(/</g,'')}</title>
+<style>html,body{margin:0;height:100%;background:#12060a;color:#f7ecdf;font-family:"Readex Pro","Segoe UI",Tahoma,"Geeza Pro",sans-serif}
+#start{position:fixed;inset:0;display:grid;place-items:center;text-align:center;background:radial-gradient(circle at 50% 40%,#5a1a2a,#12060a 70%)}
+#start img{width:min(440px,70vw);display:block;margin:0 auto 5vh}
+#start button{font:inherit;font-size:clamp(20px,3vw,30px);padding:18px 40px;border-radius:999px;border:2px solid #e6b450;background:#e6b450;color:#2a0b12;font-weight:700;cursor:pointer;box-shadow:0 0 50px rgba(230,180,80,.45)}
+#start p{opacity:.7;margin-top:3vh;font-size:15px}</style></head><body>
+<div id="start"><div><img src="${D.logo}" alt=""><button id="go">▶ تشغيل عرض الختام</button><p>شغّليه على كامل الشاشة · اضغطي ✕ للرجوع</p></div></div>
+<script>
+const FIN_CSS=${J(FIN_CSS)};
+let FIN_RUN=0, FIN_AUDIO=null;
+${finaleClose.toString()}
+const D=${J(D)};
+${finaleRun.toString()}
+document.getElementById('go').onclick=()=>finaleRun(D);
+<\/script></body></html>`;
+  const name=`عرض-ليلة-الأثر-بدون-نت.html`;
+  try{ await DL.save({filename:name, data:new Blob([html],{type:'text/html'})}); toast('نزل الملف ✅ افتحيه من التنزيلات بدون نت','ok'); }
+  catch(e){ try{ const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([html],{type:'text/html'})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); toast('نزل الملف ✅','ok'); }catch(e2){ toast('ما قدرت أنزّل الملف','bad'); } }
 }
 function wordPortal(vid){ if(!cfg().wordOn) return ''; const mine=finaleWords()[vid];
   return `<section class="card" style="border-color:#e6b450"><div class="card-h"><h3>💬 كلمتك لليلة الأثر</h3></div><form class="card-b stack" style="gap:8px" data-form="word"><div class="small">في جملة وحدة من قلبك: <b>وش تعلمت أو وش ما راح تنساه من أصالة الشرق؟</b> 🤍<br><span class="muted tiny">كلمتك بتطلع تحت صورتك في عرض الختام</span></div><textarea class="input" name="text" required maxlength="140" placeholder="اكتب كلمتك…" style="min-height:64px" data-sticky>${esc(mine||'')}</textarea><button class="btn primary">${mine?'تحديث كلمتي':'إرسال كلمتي'} ✨</button>${mine?'<div class="tiny" style="color:var(--ok)">✓ وصلت كلمتك، شكراً لك 🤍</div>':''}</form></section>`; }
@@ -4000,7 +4043,7 @@ function honorsView(){
       ${rk.length?`<div class="list">${rk.map((x,i)=>`<div class="li"><b class="num" style="width:20px;font-size:1.1rem;color:${i===0?'#c99a06':'var(--muted)'}">${i+1}</b><span class="zdot" style="--zc:${esc(x.z.color)}"></span><div class="grow"><div class="t">فريق ${esc(x.z.name)}</div><div class="s">${esc(x.val)} · ${x.mem.length} عضو · متوسط النقاط ${x.avgP}</div></div>${i===0?'<span class="pill ok">متصدر</span>':''}</div>`).join('')}</div>`:'<div class="empty small">يبدأ التحدي بعد حضور الفرق.</div>'}
     </div></section>`; })()}
   ${isFull()?`<section class="card" style="border-color:#e6b450"><div class="card-h"><h2>✨ ليلة الأثر · اليوم العالمي للتطوع</h2></div><div class="card-b stack" style="gap:10px"><div class="small muted">عرض ختام سينمائي بصور المتطوعين وأرقامهم الحقيقية، وبطاقة "أثري" تطلع في جوال كل متطوع.</div>${(()=>{ const k=finaleCheck(); if(!k.ready) return `<div class="small" style="background:#fff6e0;border-radius:10px;padding:8px 10px">⏳ جاري تحميل البيانات… انتظري شوي قبل التشغيل</div>`; const it=(ok,t)=>`<div>${ok?'✅':'⚠️'} ${t}</div>`; let lr=''; try{ const st=localStorage.getItem('finStep'), er=localStorage.getItem('finErr'); if(st) lr=`<div class="tiny" style="color:#555">آخر تشغيل وصل: ${esc(st)}${er?` · <span style="color:#b91c1c">خطأ: ${esc(er)}</span>`:''}</div>`; }catch{}
-  return `<div class="small num" style="background:${k.v?'#eaf7ef':'#fdecec'};color:#1f2a24;border-radius:10px;padding:8px 10px;display:grid;gap:3px"><b>فحص قبل العرض:</b>${lr}${it(k.v>0,`${k.v} متطوع بيطلعون (منهم ${k.ph} بصورة)`)}${(()=>{ if(!FIN_SELF){ finaleSelfies(); return it(true,'⏳ جاري فحص صور السيلفي…'); } const d=FIN_SELF.filter(x=>x.imgs.length); const n=d.reduce((t,x)=>t+x.imgs.length,0); return it(n>0,`${n} صورة سيلفي في ${d.length} أيام (رحلة الأيام)`); })()}${(()=>{ if(FIN_GRP==null){ FIN_GRP=-1; Promise.all(['group.jpg','group2.jpg','group3.jpg'].map(f=>new Promise(r=>{ const im=new Image(); im.onload=()=>r(1); im.onerror=()=>r(0); im.src=f+'?'+Date.now(); }))).then(a=>{ FIN_GRP=a.reduce((x,y)=>x+y,0); scheduleRender(); }); } return FIN_GRP<0?it(true,'⏳ جاري فحص الصور الجماعية…'):it(FIN_GRP>0,`${FIN_GRP} صور جماعية`); })()}${it(k.aw>0,`${k.aw} مراكز في التتويج`)}${it(k.st>0,`${k.st} لحظات حقيقية`)}${it(k.words>0,`${k.words} كلمة من المتطوعين`)}${it(k.msg,k.msg?'رسالتك جاهزة':'رسالتك ما انكتبت')}</div>`; })()}<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="finale-play">🎬 تشغيل عرض الختام</button><button class="btn ${finaleCardOn()?'ok':''}" data-act="finale-card">${finaleCardOn()?'✓ بطاقة أثري ظاهرة للمتطوعين (إخفاء)':'📱 إظهار بطاقة أثري للمتطوعين'}</button></div>
+  return `<div class="small num" style="background:${k.v?'#eaf7ef':'#fdecec'};color:#1f2a24;border-radius:10px;padding:8px 10px;display:grid;gap:3px"><b>فحص قبل العرض:</b>${lr}${it(k.v>0,`${k.v} متطوع بيطلعون (منهم ${k.ph} بصورة)`)}${(()=>{ if(!FIN_SELF){ finaleSelfies(); return it(true,'⏳ جاري فحص صور السيلفي…'); } const d=FIN_SELF.filter(x=>x.imgs.length); const n=d.reduce((t,x)=>t+x.imgs.length,0); return it(n>0,`${n} صورة سيلفي في ${d.length} أيام (رحلة الأيام)`); })()}${(()=>{ if(FIN_GRP==null){ FIN_GRP=-1; Promise.all(['group.jpg','group2.jpg','group3.jpg'].map(f=>new Promise(r=>{ const im=new Image(); im.onload=()=>r(1); im.onerror=()=>r(0); im.src=f+'?'+Date.now(); }))).then(a=>{ FIN_GRP=a.reduce((x,y)=>x+y,0); scheduleRender(); }); } return FIN_GRP<0?it(true,'⏳ جاري فحص الصور الجماعية…'):it(FIN_GRP>0,`${FIN_GRP} صور جماعية`); })()}${it(k.aw>0,`${k.aw} مراكز في التتويج`)}${it(k.st>0,`${k.st} لحظات حقيقية`)}${it(k.words>0,`${k.words} كلمة من المتطوعين`)}${it(k.msg,k.msg?'رسالتك جاهزة':'رسالتك ما انكتبت')}</div>`; })()}<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn primary" data-act="finale-play">🎬 تشغيل عرض الختام</button><button class="btn" data-act="finale-export">💾 تنزيل العرض للتشغيل بدون نت</button><button class="btn ${finaleCardOn()?'ok':''}" data-act="finale-card">${finaleCardOn()?'✓ بطاقة أثري ظاهرة للمتطوعين (إخفاء)':'📱 إظهار بطاقة أثري للمتطوعين'}</button></div>
     <div class="row" style="gap:8px;flex-wrap:wrap;align-items:center"><button class="btn ${cfg().wordOn?'ok':''}" data-act="word-toggle">${cfg().wordOn?'✓ طلب "كلمتك" ظاهر للمتطوعين (إخفاء)':'💬 اطلب من المتطوعين كلمتهم'}</button><span class="small muted num">وصلت ${Object.keys(finaleWords()).length} كلمة</span></div>
     <div class="field"><label class="small" for="fin-msg">✍️ رسالتك اللي تنكتب حرف حرف في العرض</label><textarea class="input" id="fin-msg" data-sticky data-finmsg style="min-height:110px" placeholder="أبطالي… من أول يوم وأنتم…">${esc(cfg().finaleMsg||'')}</textarea><button class="btn sm" data-act="finmsg-save" style="margin-top:6px">حفظ الرسالة</button></div>
     <div class="field"><label class="small" for="fin-aw">🏆 المراكز اللي تطلع ببداية العرض</label><textarea class="input" id="fin-aw" data-sticky style="min-height:90px" placeholder="المركز الأول - اسم المتطوع&#10;المركز الثاني - اسم المتطوع&#10;المركز الثالث - اسم المتطوع">${esc(cfg().finaleAwards||'')}</textarea><div class="tiny muted">كل سطر: اللقب - الاسم. العرض يبدأ من آخر سطر وينتهي بأول سطر عشان التشويق. لو خليتيها فاضية، تطلع المراكز تلقائياً.</div><div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button class="btn sm" data-act="finaw-auto">✨ عبّيها تلقائياً من النقاط</button><button class="btn sm primary" data-act="finaw-save">حفظ المراكز</button></div>${finaleVerifyHtml()}</div>
@@ -4267,6 +4310,7 @@ const ACT = {
   'idea-done': el=>{ const a=S.alerts[el.dataset.id]; if(a) put('alerts',el.dataset.id,{...a,resolved:true,resolvedAt:now(),resolvedBy:myStaff()?.name||'المشرفة'}); },
   'idea-pts': el=>{ const id=el.dataset.id; openModal(`<div class="modal-h"><h2>⭐ نقاط للملاحظة</h2><button class="btn ghost sm" data-act="close-modal" aria-label="إغلاق">${ic('x')}</button></div><form data-form="ideapts" data-id="${esc(id)}"><div class="modal-b"><div class="row" style="gap:8px">${[10,15,20,30].map(n=>`<label class="row small"><input type="radio" name="pts" value="${n}" ${n===15?'checked':''}> ${n}</label>`).join('')}</div></div><div class="modal-f"><button class="btn primary">${ic('gift')} أعطه النقاط</button></div></form>`); },
   'finale-play': ()=>{ finalePlay(); },
+  'finale-export': ()=>{ finaleExport(); },
   'word-toggle': ()=>{ const c=cfg(); put('config','main',{...c, wordOn:!c.wordOn}); toast(c.wordOn?'انخفى طلب الكلمة':'ظهر طلب "كلمتك" لكل المتطوعين 💬','ok'); },
   'finaw-auto': ()=>{ const el=document.getElementById('fin-aw'); if(!el) return; const A=finaleAutoAwards(); if(!A.length){ toast('ما فيه بيانات كافية للحين','bad'); return; } el.value=A.map(a=>`${a.t.replace(/^\S+\s/,'')} - ${a.v.name}`).join('\n'); toast('تعبّت ✨ راجعيها وعدّلي اللي تبين، بعدين اضغطي حفظ','ok'); },
   'finaw-save': ()=>{ const t=document.getElementById('fin-aw')?.value||''; const c=cfg(); put('config','main',{...c, finaleAwards:t}); toast('انحفظت المراكز 🏆','ok'); },
