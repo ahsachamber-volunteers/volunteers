@@ -3431,6 +3431,7 @@ function settingsView(){
     <div class="grid2">
       <div class="field"><label for="pay-amt">مبلغ البدل اليومي (ريال)</label><input class="input num" id="pay-amt" type="number" min="1" data-pay="amount" value="${ac.amount||20}"></div>
       <div class="field"><label for="pay-min">أقل عدد ساعات عمل للاستحقاق</label><input class="input num" id="pay-min" type="number" min="0" max="12" step="0.5" data-pay="minHours" value="${ac.minHours??6}"></div>
+      <div class="field"><label>⏱️ الساعات المحتسبة يومياً</label><div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span class="small">من</span><input class="input num" type="time" data-win="from" value="${esc((c.workWin||{}).from||'15:00')}" style="max-width:130px" aria-label="بداية الوقت المحتسب"><span class="small">إلى</span><input class="input num" type="time" data-win="to" value="${esc((c.workWin||{}).to||'23:30')}" style="max-width:130px" aria-label="نهاية الوقت المحتسب"></div><div class="tiny muted">أي وقت قبل البداية أو بعد النهاية ما ينحسب، حتى لو المتطوع جاء بدري. تتغير الساعات والنقاط لكل الأيام فوراً.</div></div>
     </div>
   </div></section>
   <section class="card"><div class="card-h"><h2>${ic('gift')} قسائم الوجبات</h2><label class="row small"><input type="checkbox" id="meal-on" data-act="meal-toggle" ${mc.enabled?'checked':''}> مفعّلة</label></div><div class="card-b stack" style="gap:12px">
@@ -4574,6 +4575,7 @@ document.addEventListener('change', e=>{
   if(el.dataset.mini){ const k=el.dataset.mini; const c=cfg(); put('config','main',{...c, mini:{...miniCfg(), [k]:Math.max(1,+el.value||1)}}); toast('تم الحفظ','ok'); }
   if(el.dataset.reward){ const c=cfg(); put('config','main',{...c, rewards:{...(c.rewards||{}), [el.dataset.reward]:Math.max(0,+el.value||0)}}); toast('تم الحفظ','ok'); }
   if(el.dataset.change==='payDay'){ UI.payDay=el.value; scheduleRender(); }
+  if(el.dataset.win){ const k=el.dataset.win; const v=String(el.value||''); if(/^\d{2}:\d{2}$/.test(v)){ const c=cfg(); put('config','main',{...c, workWin:{...(c.workWin||{}), [k]:v}}); invalidate&&invalidate(); toast('تم الحفظ، والساعات انحسبت من جديد','ok'); } }
   if(el.dataset.pay){ const k=el.dataset.pay; const c=cfg(); put('config','main',{...c, allowance:{...(c.allowance||{}), [k]:Math.max(0,+el.value||0)}}); toast('تم الحفظ','ok'); }
   if(el.dataset.meal){ const k=el.dataset.meal; let val=el.value; if(k==='amount'||k==='minHours') val=Math.max(0,+val||0); const c=cfg(); put('config','main',{...c, meal:{...(c.meal||{}), [k]:val}}); toast('تم الحفظ','ok'); }
   if('geoLink' in el.dataset){ const ll=parseLatLng(el.value); if(!ll) return toast('ما لقيت إحداثيات في الرابط. انسخ الإحداثيات من قوقل ماب (اضغط مطولاً على المكان)','warn'); const c=cfg(); put('config','main',{...c, geo:{...(c.geo||{}), ...ll, radius:c.geo?.radius||300, required:c.geo?.required!==false}}); el.value=''; toast('تم حفظ موقع الفعالية','ok'); }
